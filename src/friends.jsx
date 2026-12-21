@@ -2,7 +2,6 @@
 import { FIREBASE_CONFIG } from "./friends-config.js";
 import { workoutStats, computePRs, completedSets, e1rm, toDisp, tierOf } from "./engine.js";
 import { Icon, Sheet, SidePanel } from "./ui.jsx";
-import { songPlayer } from "./share.jsx";
 
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
@@ -104,7 +103,7 @@ export function FriendsTab({ state, r, actions, toast, postWid, clearPostWid }) 
   else if (!auth.profile) body = <UsernameScreen api={api} r={r} onDone={acct.setProfile} />;
   else body = <Feed api={api} me={auth.profile} state={state} actions={actions} toast={toast} postWid={postWid} clearPostWid={clearPostWid} />;
 
-  return <div className="scroll fr">{body}</div>;
+  return <div className="fr">{body}</div>;
 }
 
 function NotSetUp() {
@@ -188,6 +187,7 @@ function UsernameScreen({ api, r, onDone }) {
 
 // ------------------------------------------------------------------ feed
 function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
+  useEffect(() => { feedAudio.resume(); return () => feedAudio.stop(); }, []);
   const [posts, setPosts] = useState(null), [feedErr, setFeedErr] = useState(null);
   const [reqs, setReqs] = useState({ incoming: [], outgoing: [] });
   const [friends, setFriends] = useState(null);
@@ -251,6 +251,17 @@ function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
 }
 
 function PostCard({ p, me, api, units, toast, onDeleted }) {
+  const ref = useRef(null);
+  const fa = feedAudio.use();
+  const hasSong = !!p.song?.preview;
+  useEffect(() => {
+    if (!hasSong || !ref.current) return;
+    feedAudio.register(p.id, p.song.preview);
+    const io = new IntersectionObserver((es) => es.forEach((e) => feedAudio.seen(p.id, e.isIntersecting ? e.intersectionRatio : 0)), { threshold: [0, 0.25, 0.5, 0.6, 0.75, 0.9, 1] });
+    io.observe(ref.current);
+    return () => { io.disconnect(); feedAudio.forget(p.id); };
+  }, [p.id, hasSong]);
+  const playingHere = hasSong && !fa.muted && fa.active === p.id;
   const [likes, setLikes] = useState([]), [comments, setComments] = useState([]);
   const [open, setOpen] = useState(false), [text, setText] = useState(""), [menu, setMenu] = useState(false), [sending, setSending] = useState(false);
   useEffect(() => api.onLikes(p.id, setLikes), [p.id]);
@@ -263,7 +274,7 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
   const shown = open ? comments : comments.slice(-2);
   const likeNames = likes.map((l) => (l.uid === me.uid ? "you" : `@${l.username}`));
   return (
-    <article className="card fr-post">
+    <article className="fr-post" ref={ref}>
       <header className="fr-post-h">
         <Avatar name={p.username} tier={p.tier} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -276,8 +287,11 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
         </div>}
       </header>
       {p.hasImage ? <>
-        <PostImage api={api} pid={p.id} ratio={p.imgRatio || 9 / 16} alt={`${p.username}'s ${w.name || "workout"}`} />
-        {p.song && <SongLine song={p.song} />}
+        <div className="fr-media">
+          <PostImage api={api} pid={p.id} ratio={p.imgRatio || 9 / 16} alt={`${p.username}'s ${w.name || "workout"}`} />
+          {hasSong && <button className="fr-mute" onClick={() => feedAudio.toggle(p.id)} aria-pressed={!fa.muted} aria-label={fa.muted ? "Turn sound on" : "Turn sound off"}><Icon n={fa.muted ? "mute" : "sound"} s={18} /></button>}
+        </div>
+        {p.song && <SongLine song={p.song} playing={playingHere} />}
         {p.caption && <div className="fr-caption" style={{ marginTop: 10 }}><b>@{p.username}</b> {p.caption}</div>}
       </> : <>
       {p.caption && <div className="fr-caption">{p.caption}</div>}
@@ -319,6 +333,35 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
   );
 }
 
+// ------------------------------------------------------------------ feed music: the post most on screen plays its song (muted until you unmute once)
+const feedAudio = (() => {
+  let el = null, muted = true, active = null, songs = new Map(); const subs = new Set(), ratios = new Map();
+  const emit = () => subs.forEach((f) => f());
+  const audio = () => { if (!el) { el = new Audio(); el.loop = true; el.preload = "auto"; } return el; };
+  const apply = () => {
+    const url = active && songs.get(active);
+    if (muted || !url) { if (el) el.pause(); return; }
+    const a = audio(); if (a.dataset.src !== url) { a.src = url; a.dataset.src = url; }
+    a.play().catch(() => {});
+  };
+  const pick = () => {
+    let best = null, br = 0.55;
+    ratios.forEach((r, pid) => { if (songs.get(pid) && r > br) { best = pid; br = r; } });
+    if (best !== active) { active = best; apply(); emit(); }
+  };
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && el) el.pause(); else apply(); });
+  return {
+    register(pid, url) { songs.set(pid, url); },
+    seen(pid, r) { if (r > 0) ratios.set(pid, r); else ratios.delete(pid); pick(); },
+    forget(pid) { ratios.delete(pid); songs.delete(pid); if (active === pid) { active = null; apply(); emit(); } },
+    // tapping unmute counts as the user gesture iPhone needs before audio can play
+    toggle(pid) { muted = !muted; if (!muted && pid && songs.get(pid)) active = pid; if (!muted) { const a = audio(); a.muted = false; } apply(); emit(); },
+    stop() { if (el) el.pause(); },
+    resume() { apply(); },
+    use() { const [, f] = useState(0); useEffect(() => { const g = () => f((x) => x + 1); subs.add(g); return () => subs.delete(g); }, []); return { muted, active }; },
+  };
+})();
+
 const imgCache = new Map();
 function PostImage({ api, pid, ratio, alt }) {
   const [src, setSrc] = useState(imgCache.get(pid) || null), [failed, setFailed] = useState(false);
@@ -333,14 +376,12 @@ function PostImage({ api, pid, ratio, alt }) {
     </div>
   );
 }
-function SongLine({ song }) {
-  const playing = songPlayer.use(), on = playing === song.preview;
+function SongLine({ song, playing }) {
   return (
-    <div className="song-row fr-song">
-      {song.art && <img src={song.art} alt="" />}
-      <div className="song-t"><b>{song.title}</b><span>{song.artist}</span></div>
-      {song.preview && <button className="song-play" onClick={() => songPlayer.toggle(song.preview)} aria-label={on ? "Pause preview" : "Play preview"}><Icon n={on ? "pause" : "play"} s={16} /></button>}
-      {song.url && <a className="btn subtle sm" href={song.url} target="_blank" rel="noopener noreferrer" aria-label="Open in Apple Music"><Icon n="music" s={16} /></a>}
+    <div className={"fr-songline" + (playing ? " on" : "")}>
+      <span className="fr-eq" aria-hidden="true"><i /><i /><i /></span>
+      <span className="fr-songtxt"><b>{song.title}</b> · {song.artist}</span>
+      {song.url && <a href={song.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${song.title} in the music app`}><Icon n="music" s={15} /></a>}
     </div>
   );
 }
