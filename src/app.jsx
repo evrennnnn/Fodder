@@ -7,17 +7,18 @@ import { Home, CheckinSheet, RateUp, PlayerPage } from "./home.jsx";
 import { Train, Generator, ActiveWorkout, startWorkoutState, convertActive, WorkoutDetail, CardioSheet } from "./train.jsx";
 import { Progress, BodySheet } from "./progress.jsx";
 import { Nutrition } from "./nutrition.jsx";
-import { Insights } from "./insights.jsx";
+import { FriendsTab } from "./friends.jsx";
 import { ShareComposer } from "./share.jsx";
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
-const TABS = [["home", "Home", "home"], ["progress", "Progress", "progress"], ["train", "Train", "train"], ["nutrition", "Nutrition", "nutrition"], ["insights", "Insights", "coach"]];
+const TABS = [["home", "Home", "home"], ["progress", "Progress", "progress"], ["train", "Train", "train"], ["nutrition", "Nutrition", "nutrition"], ["friends", "Friends", "friends"]];
 
 function App() {
   const [state, setState] = useState(() => loadLocal() || emptyState());
   const [tab, setTab] = useState("home");
   const [progressTab, setProgressTab] = useState("overview");
   const [overlay, setOverlay] = useState(null);
+  const [postWid, setPostWid] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState(null);
   const [rateUp, setRateUp] = useState(null);
@@ -78,6 +79,9 @@ function App() {
     },
     openWorkout: (id) => setOverlay({ wid: id }),
     shareWorkout: (id) => setOverlay({ share: id, back: overlay }),
+    postWorkout: (id) => { setOverlay(null); setPostWid(id); setTab("friends"); },
+    markPosted: (wid, pid) => update((s) => { s.posted = { ...(s.posted || {}), [wid]: pid }; }),
+    unmarkPosted: (wid) => update((s) => { if (s.posted && wid) { const p = { ...s.posted }; delete p[wid]; s.posted = p; } }),
     editWorkout: (id, exercises) => update((s) => { const w = s.workouts.find((x) => x.id === id); if (w) w.exercises = exercises; }),
     deleteWorkout: (id) => update((s) => { s.workouts = s.workouts.filter((x) => x.id !== id); }),
     deleteCardio: (id) => update((s) => { s.cardio = s.cardio.filter((x) => x.id !== id); }),
@@ -119,7 +123,7 @@ function App() {
         {tab === "train" && <Train state={state} actions={actions} />}
         {tab === "progress" && <Progress key={progressTab} state={state} actions={actions} />}
         {tab === "nutrition" && <Nutrition state={state} r={r} actions={actions} />}
-        {tab === "insights" && <Insights state={state} r={r} lvl={lvl} actions={actions} />}
+        {tab === "friends" && <FriendsTab state={state} r={r} actions={actions} toast={setToast} postWid={postWid} clearPostWid={() => setPostWid(null)} />}
       </div>
       {state.active && overlay !== "workout" && (
         <button className="card accent between" onClick={() => setOverlay("workout")} style={{ position: "absolute", left: 12, right: 12, bottom: "calc(env(safe-area-inset-bottom) + 72px)", zIndex: 19, padding: "10px 14px" }}>

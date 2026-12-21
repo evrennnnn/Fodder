@@ -1,10 +1,17 @@
+import { createHash } from "node:crypto";
 // Builds index.html: bundles src/ with esbuild and inlines React, so the app works offline.
 import { build } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
 
+// Friends talks to Firebase through its own file, loaded only when the Friends tab is used.
+const sdk = await build({ entryPoints: ["src/friends-sdk.js"], bundle: true, format: "iife", minify: true, write: false, target: "es2020", logLevel: "warning", legalComments: "none" });
+const sdkText = sdk.outputFiles[0].text;
+writeFileSync("friends-sdk.js", sdkText);
+const sdkV = createHash("sha1").update(sdkText).digest("hex").slice(0, 10);
 const out = await build({
   entryPoints: ["src/app.jsx"], bundle: true, format: "iife", minify: true, write: false, target: "es2020",
   jsxFactory: "React.createElement", jsxFragment: "React.Fragment", logLevel: "warning",
+  define: { __SDK_V__: JSON.stringify(sdkV) },
 });
 const js = out.outputFiles[0].text.replaceAll("</script", "<\\/script");
 const css = readFileSync("src/styles.css", "utf8");

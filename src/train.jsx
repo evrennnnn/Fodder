@@ -625,7 +625,10 @@ export function WorkoutDetail({ state, id, actions, onBack }) {
     <Overlay title="Workout" onBack={onBack} right={!edit && <button className="iconbtn" onClick={startEdit} aria-label="Edit sets"><Icon n="edit" s={18} /></button>}>
       <div className="h1">{w.name}</div>
       <div className="small muted" style={{ marginBottom: 14 }}>{fmtDate(w.startedAt)} · {new Date(w.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{w.rpe ? ` · RPE ${w.rpe}` : ""}</div>
-      {!edit && <button className="btn ghost block" style={{ marginBottom: 14 }} onClick={() => actions.shareWorkout(w.id)}><Icon n="upload" s={16} /> Share workout</button>}
+      {!edit && <div className="grid2" style={{ marginBottom: 14 }}>
+        <button className="btn ghost" onClick={() => actions.shareWorkout(w.id)}><Icon n="upload" s={16} /> Share image</button>
+        <button className="btn ghost" onClick={() => actions.postWorkout(w.id)}><Icon n="friends" s={16} /> {state.posted?.[w.id] ? "Post again" : "Post to friends"}</button>
+      </div>}
       <div className="grid2">
         <div className="card tight tile"><div className="v num">{st.sets}</div><div className="l">Sets</div></div>
         <div className="card tight tile"><div className="v num">{st.reps}</div><div className="l">Reps</div></div>

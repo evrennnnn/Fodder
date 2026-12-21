@@ -1,0 +1,360 @@
+// Friends: post workouts, like and comment on friends' posts. Talks to Firebase through friends-sdk.js.
+import { FIREBASE_CONFIG } from "./friends-config.js";
+import { workoutStats, computePRs, completedSets, e1rm, toDisp, tierOf } from "./engine.js";
+import { Icon, Sheet } from "./ui.jsx";
+
+const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+// ------------------------------------------------------------------ SDK loading (once, shared)
+let apiPromise = null;
+export function loadFriendsApi() {
+  if (!FIREBASE_CONFIG && !window.__FODDER_FRIENDS_MOCK__) return Promise.resolve(null);
+  if (apiPromise) return apiPromise;
+  apiPromise = new Promise((res, rej) => {
+    const ready = () => res((window.__FODDER_FRIENDS_MOCK__ || window.FodderFriendsSDK).create(FIREBASE_CONFIG));
+    if (window.__FODDER_FRIENDS_MOCK__ || window.FodderFriendsSDK) return ready();
+    const s = document.createElement("script");
+    s.src = `friends-sdk.js?v=${typeof __SDK_V__ !== "undefined" ? __SDK_V__ : "dev"}`;
+    s.onload = ready; s.onerror = () => { apiPromise = null; rej(new Error("Couldn't load Friends. Check your connection.")); };
+    document.head.appendChild(s);
+  });
+  return apiPromise;
+}
+
+// what a post carries: numbers stay in kg so each friend sees their own units
+export function postSummary(state, w) {
+  const st = workoutStats(w);
+  const prs = computePRs(state.workouts).filter((x) => x.wid === w.id);
+  const exercises = (w.exercises || []).map((ex) => {
+    const ss = completedSets(ex); if (!ss.length) return null;
+    const bw = ss.every((s) => !s.w);
+    const top = bw ? ss.reduce((a, b) => (b.r > a.r ? b : a)) : ss.reduce((a, b) => (e1rm(b.w, b.r) > e1rm(a.w, a.r) ? b : a));
+    return { name: ex.name, w: bw ? 0 : top.w, r: top.r, sets: ss.length, pr: prs.some((p) => p.name === ex.name) };
+  }).filter(Boolean);
+  return { wid: w.id, name: w.name || "Workout", startedAt: w.startedAt, duration: st.duration, volumeKg: Math.round(st.volume), sets: st.sets, reps: st.reps, prs: prs.length, exercises: exercises.slice(0, 8) };
+}
+
+const ago = (t) => {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return "now"; if (s < 3600) return `${Math.floor(s / 60)}m`; if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+  return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+const TIER_COL = { bronze: "#D49A6A", silver: "#DCDFE8", gold: "#EDCB7E", elite: "#C4A8FF", icon: "#FFFFFF" };
+function Avatar({ name, tier, size = 40 }) {
+  return <div className="fr-av" style={{ width: size, height: size, fontSize: size * 0.42, borderColor: TIER_COL[tier] || "#77738A" }} aria-hidden="true">{(name || "?")[0].toUpperCase()}</div>;
+}
+function TierTag({ ovr, tier }) {
+  return <span className="fr-tier" style={{ color: TIER_COL[tier] || "#B4B1C0" }}><b className="num">{ovr ?? "–"}</b> {(tier || "").toUpperCase()}</span>;
+}
+
+// ------------------------------------------------------------------ tab
+export function FriendsTab({ state, r, actions, toast, postWid, clearPostWid }) {
+  const [api, setApi] = useState(null);
+  const [err, setErr] = useState(null);
+  const [auth, setAuth] = useState(undefined); // undefined = loading
+  const configured = !!FIREBASE_CONFIG || !!window.__FODDER_FRIENDS_MOCK__;
+
+  useEffect(() => {
+    if (!configured) return;
+    let off = () => {};
+    loadFriendsApi().then((a) => { setApi(a); off = a.onAuth(setAuth); }).catch((e) => setErr(e.message));
+    return () => off();
+  }, [configured]);
+
+  // keep your card rating on your profile up to date
+  const me = auth?.profile;
+  useEffect(() => {
+    if (!api || !me || !r) return;
+    const tier = tierOf(r.ovr).k;
+    if (me.ovr !== r.ovr || me.tier !== tier) api.updateCard({ ovr: r.ovr, tier }).then(() => setAuth((a) => (a?.profile ? { ...a, profile: { ...a.profile, ovr: r.ovr, tier } } : a))).catch(() => {});
+  }, [api, me?.uid, r?.ovr]);
+
+  let body;
+  if (!configured) body = <NotSetUp />;
+  else if (err) body = <div className="card fr-empty"><div className="h3">Friends couldn't load</div><div className="muted small">{err}</div><button className="btn ghost sm" onClick={() => { setErr(null); loadFriendsApi().then((a) => { setApi(a); a.onAuth(setAuth); }).catch((e) => setErr(e.message)); }}>Try again</button></div>;
+  else if (!api || auth === undefined) body = <div className="fr-loading"><div className="spinner" />Loading Friends…</div>;
+  else if (!auth.user) body = <AuthScreen api={api} state={state} />;
+  else if (!auth.profile) body = <UsernameScreen api={api} r={r} onDone={(p) => setAuth((a) => ({ ...a, profile: p }))} />;
+  else body = <Feed api={api} me={auth.profile} email={auth.user.email} state={state} actions={actions} toast={toast} postWid={postWid} clearPostWid={clearPostWid} />;
+
+  return <div className="scroll fr">{body}</div>;
+}
+
+function NotSetUp() {
+  return (
+    <>
+      <div className="h1" style={{ marginBottom: 14 }}>Friends</div>
+      <div className="card fr-empty">
+        <div className="fr-empty-ic"><Icon n="friends" s={30} /></div>
+        <div className="h3">Almost ready</div>
+        <div className="muted small">Friends needs its online database connected before you can sign in. Once it's set up you'll be able to post workouts, add friends by username, and like and comment on their sessions.</div>
+      </div>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ sign in / up
+function AuthScreen({ api, state }) {
+  const [mode, setMode] = useState("up"); // up | in | reset
+  const [email, setEmail] = useState(""), [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault(); if (busy) return; setMsg(null); setBusy(true);
+    try {
+      if (mode === "up") await api.signUp(email, pw);
+      else if (mode === "in") await api.signIn(email, pw);
+      else { await api.resetPassword(email); setMsg({ ok: true, text: "Check your email for a link to reset your password." }); }
+    } catch (e2) { setMsg({ text: e2.message }); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div className="h1" style={{ marginBottom: 6 }}>Friends</div>
+      <div className="muted" style={{ marginBottom: 18 }}>Post your workouts and hype up your friends' sessions. Only friends you accept can see your posts.</div>
+      <form className="card stack" onSubmit={submit}>
+        <div className="h3">{mode === "up" ? "Create your account" : mode === "in" ? "Sign in" : "Reset your password"}</div>
+        <input className="input" type="email" autoComplete="email" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        {mode !== "reset" && <input className="input" type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder={mode === "up" ? "Password (6+ characters)" : "Password"} value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} />}
+        {msg && <div className={"small " + (msg.ok ? "good" : "bad")} role="alert">{msg.text}</div>}
+        <button className="btn primary block" disabled={busy}>{busy ? "…" : mode === "up" ? "Create account" : mode === "in" ? "Sign in" : "Send reset link"}</button>
+        <div className="fr-auth-links small">
+          {mode !== "up" && <button type="button" className="link" onClick={() => { setMode("up"); setMsg(null); }}>New here? Create an account</button>}
+          {mode !== "in" && <button type="button" className="link" onClick={() => { setMode("in"); setMsg(null); }}>Already have an account? Sign in</button>}
+          {mode === "in" && <button type="button" className="link" onClick={() => { setMode("reset"); setMsg(null); }}>Forgot password?</button>}
+        </div>
+      </form>
+      <div className="tiny muted" style={{ marginTop: 12 }}>Your training log stays on your phone. Only workouts you choose to post are shared, and only with your friends.</div>
+    </>
+  );
+}
+
+function UsernameScreen({ api, r, onDone }) {
+  const [name, setName] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
+  const ok = /^[A-Za-z0-9_.]{3,20}$/.test(name);
+  const submit = async (e) => {
+    e.preventDefault(); if (!ok || busy) return; setBusy(true); setMsg(null);
+    try { onDone(await api.claimUsername(name, { ovr: r?.ovr ?? 0, tier: tierOf(r?.ovr ?? 0).k })); } catch (e2) { setMsg(e2.message); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div className="h1" style={{ marginBottom: 6 }}>Pick a username</div>
+      <div className="muted" style={{ marginBottom: 18 }}>Friends find you by this. It can't be changed later.</div>
+      <form className="card stack" onSubmit={submit}>
+        <div className="fr-at"><span>@</span><input className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} placeholder="username" value={name} onChange={(e) => setName(e.target.value.replace(/[^A-Za-z0-9_.]/g, ""))} /></div>
+        <div className="tiny muted">3–20 letters, numbers, _ or .</div>
+        {msg && <div className="small bad" role="alert">{msg}</div>}
+        <button className="btn primary block" disabled={!ok || busy}>{busy ? "…" : "Continue"}</button>
+      </form>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ feed
+function Feed({ api, me, email, state, actions, toast, postWid, clearPostWid }) {
+  const [posts, setPosts] = useState(null), [feedErr, setFeedErr] = useState(null);
+  const [reqs, setReqs] = useState({ incoming: [], outgoing: [] });
+  const [friends, setFriends] = useState(null);
+  const [people, setPeople] = useState(false);
+  const [compose, setCompose] = useState(null); // workout id to post
+
+  useEffect(() => api.onFeed(setPosts, setFeedErr), [api, me.uid]);
+  useEffect(() => api.onRequests(setReqs), [api, me.uid]);
+  useEffect(() => api.onFriends(setFriends), [api, me.uid]);
+  useEffect(() => { if (postWid) { setCompose(postWid); clearPostWid?.(); } }, [postWid]);
+
+  const posted = state.posted || {};
+  const latest = [...state.workouts].sort((a, b) => b.startedAt - a.startedAt)[0];
+  const showPrompt = latest && !posted[latest.id] && Date.now() - latest.startedAt < 3 * 864e5;
+
+  return (
+    <>
+      <div className="between" style={{ marginBottom: 14 }}>
+        <div className="h1">Friends</div>
+        <button className="fr-people" onClick={() => setPeople(true)} aria-label={`Friends and requests${reqs.incoming.length ? `, ${reqs.incoming.length} new` : ""}`}>
+          <Icon n="adduser" s={22} />{reqs.incoming.length > 0 && <span className="fr-badge num">{reqs.incoming.length}</span>}
+        </button>
+      </div>
+
+      {reqs.incoming.map((q) => (
+        <div key={q.id} className="card fr-req">
+          <Avatar name={q.fromName} size={36} />
+          <div style={{ flex: 1, minWidth: 0 }}><b>@{q.fromName}</b><div className="tiny muted">wants to be friends</div></div>
+          <button className="btn primary sm" onClick={() => api.accept(q).then(() => toast({ text: `You and @${q.fromName} are friends.` })).catch((e) => toast({ text: e.message }))}>Accept</button>
+          <button className="btn ghost sm" onClick={() => api.decline(q).catch(() => {})} aria-label="Decline"><Icon n="x" s={16} /></button>
+        </div>
+      ))}
+
+      {showPrompt && (
+        <button className="card fr-prompt" onClick={() => setCompose(latest.id)}>
+          <div className="fr-prompt-ic"><Icon n="train" s={22} /></div>
+          <div style={{ flex: 1, textAlign: "left" }}><b>Post {latest.name}</b><div className="tiny muted">Share today's session with your friends</div></div>
+          <Icon n="right" s={18} />
+        </button>
+      )}
+
+      {friends && friends.length === 0 && (
+        <div className="card fr-empty">
+          <div className="fr-empty-ic"><Icon n="friends" s={30} /></div>
+          <div className="h3">Add your first friend</div>
+          <div className="muted small">Ask your friends for their Fodder username and add them. Yours is <b>@{me.username}</b>.</div>
+          <button className="btn primary sm" onClick={() => setPeople(true)}><Icon n="adduser" s={16} /> Add friends</button>
+        </div>
+      )}
+
+      {feedErr && <div className="card small bad" style={{ marginBottom: 12 }}>{feedErr}</div>}
+      {posts === null ? <div className="fr-loading"><div className="spinner" /></div>
+        : posts.length === 0 ? (friends?.length ? <div className="muted small" style={{ textAlign: "center", padding: "30px 0" }}>No posts yet. Finish a workout and post it to get things going.</div> : null)
+        : posts.map((p) => <PostCard key={p.id} p={p} me={me} api={api} units={state.profile.units} toast={toast} onDeleted={() => actions.unmarkPosted(p.workout?.wid)} />)}
+
+      {!showPrompt && state.workouts.length > 0 && <button className="btn ghost block" style={{ marginTop: 6 }} onClick={() => setCompose("pick")}><Icon n="plus" s={16} /> Post a workout</button>}
+
+      {people && <PeopleSheet api={api} me={me} email={email} reqs={reqs} friends={friends || []} toast={toast} onClose={() => setPeople(false)} />}
+      {compose && <ComposeSheet api={api} me={me} state={state} wid={compose === "pick" ? null : compose} friendsCount={friends?.length ?? 0} toast={toast}
+        onPosted={(wid, pid) => { actions.markPosted(wid, pid); setCompose(null); toast({ text: friends?.length ? "Posted to your friends." : "Posted. Add friends so they can see it." }); }} onClose={() => setCompose(null)} />}
+    </>
+  );
+}
+
+function PostCard({ p, me, api, units, toast, onDeleted }) {
+  const [likes, setLikes] = useState([]), [comments, setComments] = useState([]);
+  const [open, setOpen] = useState(false), [text, setText] = useState(""), [menu, setMenu] = useState(false), [sending, setSending] = useState(false);
+  useEffect(() => api.onLikes(p.id, setLikes), [p.id]);
+  useEffect(() => api.onComments(p.id, setComments), [p.id]);
+  const liked = likes.some((l) => l.uid === me.uid);
+  const mine = p.uid === me.uid;
+  const w = p.workout || {};
+  const toggleLike = () => (liked ? api.unlike(p.id) : api.like(p.id, me)).catch((e) => toast({ text: e.message }));
+  const send = async (e) => { e.preventDefault(); const t = text.trim(); if (!t || sending) return; setSending(true); try { await api.comment(p.id, me, t); setText(""); setOpen(true); } catch (e2) { toast({ text: e2.message }); } setSending(false); };
+  const shown = open ? comments : comments.slice(-2);
+  const likeNames = likes.map((l) => (l.uid === me.uid ? "you" : `@${l.username}`));
+  return (
+    <article className="card fr-post">
+      <header className="fr-post-h">
+        <Avatar name={p.username} tier={p.tier} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="fr-name">@{p.username} <TierTag ovr={p.ovr} tier={p.tier} /></div>
+          <div className="tiny muted">{ago(p.createdAt)} · {new Date(w.startedAt || p.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
+        </div>
+        {mine && <div style={{ position: "relative" }}>
+          <button className="btn subtle sm" onClick={() => setMenu(!menu)} aria-label="Post options"><Icon n="dots" s={20} /></button>
+          {menu && <div className="fr-menu"><button onClick={() => { setMenu(false); if (confirm("Delete this post?")) api.deletePost(p.id).then(onDeleted).catch((e) => toast({ text: e.message })); }}><Icon n="trash" s={15} /> Delete post</button></div>}
+        </div>}
+      </header>
+      {p.caption && <div className="fr-caption">{p.caption}</div>}
+      <div className="fr-w">
+        <div className="fr-w-name">{w.name}</div>
+        <div className="fr-stats">
+          <div><b className="num">{w.duration}</b><span>min</span></div>
+          <div><b className="num">{Math.round(toDisp(w.volumeKg || 0, units)).toLocaleString()}</b><span>{units}</span></div>
+          <div><b className="num">{w.sets}</b><span>sets</span></div>
+          <div><b className="num" style={w.prs ? { color: "var(--p2)" } : null}>{w.prs || 0}</b><span>PRs</span></div>
+        </div>
+        {(w.exercises || []).slice(0, 4).map((e, i) => (
+          <div key={i} className="fr-ex">
+            <span className="fr-ex-n">{e.name}</span>
+            {e.pr && <span className="fr-pr">PR</span>}
+            <span className="num muted">{e.w ? `${toDisp(e.w, units)} ${units} × ${e.r}` : `${e.r} reps`}</span>
+          </div>
+        ))}
+        {(w.exercises || []).length > 4 && <div className="tiny muted" style={{ marginTop: 4 }}>+{w.exercises.length - 4} more</div>}
+      </div>
+      <div className="fr-actions">
+        <button className={"fr-act" + (liked ? " on" : "")} onClick={toggleLike} aria-pressed={liked} aria-label={liked ? "Unlike" : "Like"}><Icon n="heart" s={22} />{likes.length > 0 && <span className="num">{likes.length}</span>}</button>
+        <button className="fr-act" onClick={() => setOpen(!open)} aria-label="Comments"><Icon n="msg" s={21} />{comments.length > 0 && <span className="num">{comments.length}</span>}</button>
+      </div>
+      {likes.length > 0 && <div className="tiny muted fr-likes">Liked by {likeNames.slice(0, 3).join(", ")}{likeNames.length > 3 ? ` and ${likeNames.length - 3} more` : ""}</div>}
+      {comments.length > 2 && !open && <button className="link tiny" onClick={() => setOpen(true)}>View all {comments.length} comments</button>}
+      {shown.map((c) => (
+        <div key={c.id} className="fr-c">
+          <b>@{c.username}</b> {c.text}
+          {(c.uid === me.uid || mine) && <button className="fr-c-x" onClick={() => api.deleteComment(p.id, c.id).catch((e) => toast({ text: e.message }))} aria-label="Delete comment"><Icon n="x" s={13} /></button>}
+        </div>
+      ))}
+      <form className="fr-cform" onSubmit={send}>
+        <input className="input" placeholder="Add a comment…" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+        <button className="btn subtle sm" disabled={!text.trim() || sending} aria-label="Send comment"><Icon n="send" s={18} /></button>
+      </form>
+    </article>
+  );
+}
+
+function ComposeSheet({ api, me, state, wid, friendsCount, toast, onPosted, onClose }) {
+  const recent = useMemo(() => [...state.workouts].sort((a, b) => b.startedAt - a.startedAt).slice(0, 12), [state.workouts]);
+  const [pick, setPick] = useState(wid || recent[0]?.id);
+  const [caption, setCaption] = useState(""), [busy, setBusy] = useState(false);
+  const w = state.workouts.find((x) => x.id === pick);
+  const posted = state.posted || {};
+  const post = async () => {
+    if (!w || busy) return; setBusy(true);
+    try { const pid = await api.createPost(me, postSummary(state, w), caption.trim()); onPosted(w.id, pid); } catch (e) { toast({ text: e.message }); setBusy(false); }
+  };
+  return (
+    <Sheet title="Post a workout" onClose={onClose} action={{ label: busy ? "…" : "Post", onClick: post, disabled: !w || busy }}>
+      {!wid && (
+        <div className="stack" style={{ marginBottom: 14 }}>
+          {recent.map((x) => (
+            <button key={x.id} className={"fr-pick" + (pick === x.id ? " on" : "")} onClick={() => setPick(x.id)}>
+              <span style={{ flex: 1, textAlign: "left" }}><b>{x.name}</b><span className="tiny muted"> · {new Date(x.startedAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span></span>
+              {posted[x.id] && <span className="tiny muted">Posted</span>}
+              {pick === x.id && <Icon n="check" s={16} />}
+            </button>
+          ))}
+        </div>
+      )}
+      {w && <div className="tiny muted" style={{ marginBottom: 8 }}>{w.name} · {workoutStats(w).duration} min · {workoutStats(w).sets} sets{posted[w.id] ? " · already posted once" : ""}</div>}
+      <textarea className="input" rows={3} maxLength={280} placeholder="Say something about it (optional)" value={caption} onChange={(e) => setCaption(e.target.value)} />
+      <div className="tiny muted" style={{ marginTop: 8 }}>{friendsCount ? `Visible to you and your ${friendsCount} friend${friendsCount > 1 ? "s" : ""}.` : "You have no friends added yet, so only you will see this until you add some. Friends added later won't see older posts."}</div>
+    </Sheet>
+  );
+}
+
+function PeopleSheet({ api, me, email, reqs, friends, toast, onClose }) {
+  const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
+  const add = async (e) => {
+    e.preventDefault(); const name = q.trim().replace(/^@/, ""); if (!name || busy) return; setBusy(true); setMsg(null);
+    try {
+      const u = await api.findUser(name);
+      if (!u) setMsg({ text: `No one is called @${name}.` });
+      else if (u.uid === me.uid) setMsg({ text: "That's you." });
+      else if (friends.some((f) => f.uid === u.uid)) setMsg({ text: `You're already friends with @${u.username}.` });
+      else if (reqs.outgoing.some((x) => x.to === u.uid)) setMsg({ text: `Request already sent to @${u.username}.` });
+      else { const res = await api.sendRequest(u, me); setMsg({ ok: true, text: res === "friends" ? `You and @${u.username} are friends.` : `Request sent to @${u.username}.` }); setQ(""); }
+    } catch (e2) { setMsg({ text: e2.message }); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title="Friends" onClose={onClose}>
+      <div className="fr-me">
+        <Avatar name={me.username} tier={me.tier} size={44} />
+        <div style={{ flex: 1, minWidth: 0 }}><b>@{me.username}</b><div className="tiny muted">{email}</div></div>
+        <button className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(me.username).then(() => toast({ text: "Username copied." })).catch(() => {})}>Copy</button>
+      </div>
+      <form className="fr-add" onSubmit={add}>
+        <div className="fr-at" style={{ flex: 1 }}><span>@</span><input className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Add by username" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <button className="btn primary sm" disabled={!q.trim() || busy}>{busy ? "…" : "Add"}</button>
+      </form>
+      {msg && <div className={"small " + (msg.ok ? "good" : "bad")} style={{ marginTop: 8 }} role="status">{msg.text}</div>}
+
+      {reqs.incoming.length > 0 && <div className="eyebrow fr-sec">Requests</div>}
+      {reqs.incoming.map((x) => (
+        <div key={x.id} className="fr-row"><Avatar name={x.fromName} size={34} /><b style={{ flex: 1 }}>@{x.fromName}</b>
+          <button className="btn primary sm" onClick={() => api.accept(x).catch((e) => toast({ text: e.message }))}>Accept</button>
+          <button className="btn ghost sm" onClick={() => api.decline(x).catch(() => {})}>Decline</button></div>
+      ))}
+      {reqs.outgoing.length > 0 && <div className="eyebrow fr-sec">Sent</div>}
+      {reqs.outgoing.map((x) => (
+        <div key={x.id} className="fr-row"><Avatar name={x.toName} size={34} /><b style={{ flex: 1 }}>@{x.toName}</b><span className="tiny muted">Pending</span>
+          <button className="btn subtle sm" onClick={() => api.decline(x).catch(() => {})}>Cancel</button></div>
+      ))}
+      <div className="eyebrow fr-sec">Your friends{friends.length ? ` · ${friends.length}` : ""}</div>
+      {friends.length === 0 && <div className="small muted">None yet. Share your username: <b>@{me.username}</b></div>}
+      {friends.map((f) => (
+        <div key={f.uid} className="fr-row"><Avatar name={f.username} tier={f.tier} size={34} /><span style={{ flex: 1 }}><b>@{f.username}</b> <TierTag ovr={f.ovr} tier={f.tier} /></span>
+          <button className="btn subtle sm" onClick={() => { if (confirm(`Remove @${f.username} as a friend?`)) api.removeFriend(f.uid).catch((e) => toast({ text: e.message })); }}>Remove</button></div>
+      ))}
+      <button className="btn ghost block" style={{ marginTop: 22 }} onClick={() => api.signOut()}><Icon n="logout" s={16} /> Sign out of Friends</button>
+    </Sheet>
+  );
+}
