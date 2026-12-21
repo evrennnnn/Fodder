@@ -7,7 +7,8 @@ import { Home, CheckinSheet, RateUp, PlayerPage } from "./home.jsx";
 import { Train, Generator, ActiveWorkout, startWorkoutState, convertActive, WorkoutDetail, CardioSheet } from "./train.jsx";
 import { Progress, BodySheet } from "./progress.jsx";
 import { Nutrition } from "./nutrition.jsx";
-import { FriendsTab } from "./friends.jsx";
+import { FriendsTab, accountRemembered, FRIENDS_CONFIGURED } from "./friends.jsx";
+import { AccountGate, useCloudSync, NewerBackupSheet, AccountSettings, AccountOverlay, skippedAccount } from "./account.jsx";
 import { ShareComposer } from "./share.jsx";
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
@@ -24,6 +25,8 @@ function App() {
   const [rateUp, setRateUp] = useState(null);
   const scrollRef = useRef(null);
   const storable = useMemo(canStore, []);
+  const [gateSkip, setGateSkip] = useState(false);
+  const sync = useCloudSync({ state, setState, toast: setToast, enabled: accountRemembered() || (!state.profile && !skippedAccount()) });
 
   useEffect(() => { requestPersist(); }, []);
   useEffect(() => { saveLocal(state); }, [state]);
@@ -101,6 +104,14 @@ function App() {
   const restore = (data) => { setState({ ...data, updatedAt: Date.now() }); setSheet(null); setToast({ text: "Backup restored." }); };
 
   if (!state.profile) {
+    const signed = !!sync.acct.auth?.user;
+    if (FRIENDS_CONFIGURED() && !signed && !gateSkip && !skippedAccount()) return (
+      <>
+        <AccountGate onSkip={() => setGateSkip(true)} onRestoreFile={() => setSheet("restore")} />
+        {sheet === "restore" && <RestoreSheet onClose={() => setSheet(null)} onRestore={restore} />}
+      </>
+    );
+    if (signed && !sync.checked) return <div className="scroll"><div className="fr-loading" style={{ paddingTop: "40vh" }}><div className="spinner" />Checking your account backup…</div></div>;
     return (
       <>
         <Onboarding onRestore={() => setSheet("restore")} onDone={(p) => {
@@ -137,7 +148,9 @@ function App() {
       </nav>
 
       {overlay === "card" && <PlayerPage state={state} r={r} lvl={lvl} onBack={() => setOverlay(null)} />}
-      {overlay === "settings" && <Settings state={state} storable={storable} update={update} onRestore={restore} onReset={() => { setState({ ...emptyState(), updatedAt: Date.now() }); setOverlay(null); }} onBack={() => setOverlay(null)} onEdit={() => setOverlay("editProfile")} toast={setToast} />}
+      {overlay === "account" && <AccountOverlay sync={sync} onClose={() => setOverlay("settings")} />}
+      {sync.newer && <NewerBackupSheet newer={sync.newer} onPick={sync.resolveNewer} />}
+      {overlay === "settings" && <Settings sync={sync} onSignIn={() => setOverlay("account")} state={state} storable={storable} update={update} onRestore={restore} onReset={() => { setState({ ...emptyState(), updatedAt: Date.now() }); setOverlay(null); }} onBack={() => setOverlay(null)} onEdit={() => setOverlay("editProfile")} toast={setToast} />}
       {overlay === "workout" && state.active && <ActiveWorkout state={state} actions={actions} />}
       {overlay?.share && <ShareComposer state={state} r={r} wid={overlay.share} fresh={overlay.fresh} toast={setToast} onClose={() => setOverlay(overlay.back || null)} />}
       {overlay?.wid && <WorkoutDetail state={state} id={overlay.wid} actions={actions} onBack={() => setOverlay(null)} />}
@@ -178,7 +191,7 @@ function RestoreSheet({ onRestore, onClose }) {
   );
 }
 
-function Settings({ state, storable, update, onRestore, onReset, onBack, onEdit, toast }) {
+function Settings({ sync, onSignIn, state, storable, update, onRestore, onReset, onBack, onEdit, toast }) {
   const p = state.profile, u = p.units, U = unitPrefs(p);
   // write every unit explicitly so changing one never flips the others
   const setUnits = (patch) => update((s) => { const cur = unitPrefs(s.profile); Object.assign(s.profile, { units: cur.w, heightUnit: cur.h, lenUnit: cur.len, distUnit: cur.dist, volUnit: cur.vol }, patch); });
@@ -199,6 +212,7 @@ function Settings({ state, storable, update, onRestore, onReset, onBack, onEdit,
         <div style={{ flex: 1 }}><div className="h3">{p.name}</div><div className="tiny muted">{GOALS[p.goal].label} · {p.experience} · {p.daysPerWeek} days/week · {heightText(p.heightCm, U)} · {toDisp(p.weightKg, u)} {u}</div></div>
         <button className="btn ghost sm" onClick={onEdit}>Edit</button>
       </div>
+      <AccountSettings sync={sync} onSignIn={onSignIn} />
       <div className="section">
         <div className="h2">Units</div>
         <div className="grid2">

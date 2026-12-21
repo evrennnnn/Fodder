@@ -48,6 +48,14 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
     }
 
+    // Cloud backup of your whole Fodder data. Only you can read or write yours.
+    match /backups/{uid} {
+      allow read, write: if signedIn() && me() == uid;
+      match /parts/{part} {
+        allow read, write: if signedIn() && me() == uid;
+      }
+    }
+
     // Posts are visible only to the people listed in "audience": the poster and their friends.
     match /posts/{pid} {
       function canSee() { return me() in get(/databases/$(db)/documents/posts/$(pid)).data.audience; }

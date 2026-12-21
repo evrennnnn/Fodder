@@ -140,6 +140,23 @@ export function PlayerCard({ r, profile, level, width = 236, onClick, ovrOverrid
   );
 }
 
+// Panel that slides in from the right edge; tap outside or swipe it right to close.
+export function SidePanel({ title, onClose, children }) {
+  const [out, setOut] = useState(false);
+  const close = () => { setOut(true); setTimeout(onClose, 220); };
+  const start = useRef(null);
+  useEffect(() => { const k = (e) => e.key === "Escape" && close(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  return (
+    <div className={"side-back" + (out ? " out" : "")} onClick={(e) => e.target === e.currentTarget && close()}>
+      <aside className={"side-panel" + (out ? " out" : "")} role="dialog" aria-modal="true" aria-label={title}
+        onTouchStart={(e) => { start.current = e.touches[0].clientX; }} onTouchEnd={(e) => { if (start.current != null && e.changedTouches[0].clientX - start.current > 80) close(); start.current = null; }}>
+        <div className="side-h"><div className="h2">{title}</div><button className="btn subtle sm" onClick={close} aria-label="Close"><Icon n="x" s={18} /></button></div>
+        <div className="side-body">{children}</div>
+      </aside>
+    </div>
+  );
+}
+
 // Bottom sheet that follows the visible viewport so the iPhone keyboard never hides its actions.
 export function Sheet({ onClose, title, children, action }) {
   const [vv, setVv] = useState(null);

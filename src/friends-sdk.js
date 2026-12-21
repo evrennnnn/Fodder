@@ -23,6 +23,21 @@ const errText = (e) => {
   return e?.message || "Something went wrong.";
 };
 
+// gzip + base64 when the browser supports it (iPhone iOS 16.4+), plain text otherwise
+async function pack(json) {
+  if (typeof CompressionStream === "undefined") return { enc: "raw", data: json };
+  const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+  const bytes = new Uint8Array(buf); let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return { enc: "gz64", data: btoa(bin) };
+}
+async function unpack(enc, data) {
+  if (enc !== "gz64") return data;
+  const bin = atob(data), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+
 function create(config) {
   const app = initializeApp(config, "fodder");
   const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
@@ -53,6 +68,30 @@ function create(config) {
     signIn: wrap(async (email, password) => { await signInWithEmailAndPassword(auth, email.trim(), password); }),
     signOut: wrap(async () => { await signOut(auth); }),
     resetPassword: wrap(async (email) => { await sendPasswordResetEmail(auth, email.trim()); }),
+    // ---- cloud backup: the whole app state, gzipped and split into parts (Firestore docs max out at 1 MB)
+    saveBackup: wrap(async (json, updatedAt) => {
+      const me = uid(); if (!me) throw new Error("Not signed in.");
+      const packed = await pack(json);
+      const CH = 700000, parts = [];
+      for (let i = 0; i < packed.data.length; i += CH) parts.push(packed.data.slice(i, i + CH));
+      const prev = await getDoc(doc(db, "backups", me)).catch(() => null);
+      const old = prev?.exists() ? prev.data().parts || 0 : 0;
+      const b = writeBatch(db);
+      parts.forEach((d, i) => b.set(doc(db, "backups", me, "parts", String(i)), { d }));
+      for (let i = parts.length; i < old; i++) b.delete(doc(db, "backups", me, "parts", String(i)));
+      b.set(doc(db, "backups", me), { parts: parts.length, enc: packed.enc, bytes: json.length, updatedAt, savedAt: serverTimestamp() });
+      await b.commit();
+      return updatedAt;
+    }),
+    backupInfo: wrap(async () => { const m = await getDoc(doc(db, "backups", uid())); return m.exists() ? { updatedAt: m.data().updatedAt, bytes: m.data().bytes } : null; }),
+    loadBackup: wrap(async () => {
+      const me = uid(); const m = await getDoc(doc(db, "backups", me));
+      if (!m.exists()) return null;
+      const { parts, enc, updatedAt } = m.data();
+      const ps = await Promise.all(Array.from({ length: parts }, (_, i) => getDoc(doc(db, "backups", me, "parts", String(i)))));
+      const data = ps.map((x) => x.data()?.d || "").join("");
+      return { updatedAt, json: await unpack(enc, data) };
+    }),
     updateCard: wrap(async (card) => { if (uid()) await updateDoc(doc(db, "users", uid()), { ovr: card.ovr, tier: card.tier }); }),
 
     // ---- friends

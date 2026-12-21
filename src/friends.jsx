@@ -1,7 +1,7 @@
 // Friends: post workouts, like and comment on friends' posts. Talks to Firebase through friends-sdk.js.
 import { FIREBASE_CONFIG } from "./friends-config.js";
 import { workoutStats, computePRs, completedSets, e1rm, toDisp, tierOf } from "./engine.js";
-import { Icon, Sheet } from "./ui.jsx";
+import { Icon, Sheet, SidePanel } from "./ui.jsx";
 
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
@@ -48,35 +48,60 @@ function TierTag({ ovr, tier }) {
   return <span className="fr-tier" style={{ color: TIER_COL[tier] || "#B4B1C0" }}><b className="num">{ovr ?? "–"}</b> {(tier || "").toUpperCase()}</span>;
 }
 
+// ------------------------------------------------------------------ shared account state (one sign-in for Friends and cloud backup)
+export const FRIENDS_CONFIGURED = () => !!FIREBASE_CONFIG || !!window.__FODDER_FRIENDS_MOCK__;
+const store = { api: null, auth: undefined, err: null, subs: new Set(), started: false };
+const emit = () => store.subs.forEach((f) => f());
+export function startAccount() {
+  if (store.started || !FRIENDS_CONFIGURED()) return;
+  store.started = true; store.err = null; emit();
+  loadFriendsApi().then((a) => {
+    store.api = a;
+    a.onAuth((au) => {
+      // don't let a slow profile lookup wipe a username that was just claimed
+      if (au.user && !au.profile && store.auth?.user?.uid === au.user.uid && store.auth.profile) au = { ...au, profile: store.auth.profile };
+      store.auth = au;
+      try { au.user ? localStorage.setItem("fodder.acct", "1") : localStorage.removeItem("fodder.acct"); } catch (e) {}
+      emit();
+    });
+    emit();
+  }).catch((e) => { store.started = false; store.err = e.message; emit(); });
+}
+export const accountRemembered = () => { try { return localStorage.getItem("fodder.acct") === "1"; } catch (e) { return false; } };
+export function useAccount(autostart = true) {
+  const [, force] = useState(0);
+  useEffect(() => { const f = () => force((x) => x + 1); store.subs.add(f); return () => store.subs.delete(f); }, []);
+  useEffect(() => { if (autostart) startAccount(); }, [autostart]);
+  return {
+    api: store.api, auth: store.auth, err: store.err, configured: FRIENDS_CONFIGURED(),
+    setProfile: (p) => { store.auth = { ...(store.auth || {}), profile: p }; emit(); },
+    retry: () => { store.started = false; startAccount(); },
+  };
+}
+
 // ------------------------------------------------------------------ tab
 export function FriendsTab({ state, r, actions, toast, postWid, clearPostWid }) {
-  const [api, setApi] = useState(null);
-  const [err, setErr] = useState(null);
-  const [auth, setAuth] = useState(undefined); // undefined = loading
-  const configured = !!FIREBASE_CONFIG || !!window.__FODDER_FRIENDS_MOCK__;
-
-  useEffect(() => {
-    if (!configured) return;
-    let off = () => {};
-    loadFriendsApi().then((a) => { setApi(a); off = a.onAuth(setAuth); }).catch((e) => setErr(e.message));
-    return () => off();
-  }, [configured]);
+  const acct = useAccount(true);
+  const { api, auth, err } = acct;
+  const configured = acct.configured;
+  const [viaForm, setViaForm] = useState(false);
+  useEffect(() => { if (auth && !auth.user) setViaForm(true); }, [auth?.user?.uid, auth === undefined]);
 
   // keep your card rating on your profile up to date
   const me = auth?.profile;
   useEffect(() => {
     if (!api || !me || !r) return;
     const tier = tierOf(r.ovr).k;
-    if (me.ovr !== r.ovr || me.tier !== tier) api.updateCard({ ovr: r.ovr, tier }).then(() => setAuth((a) => (a?.profile ? { ...a, profile: { ...a.profile, ovr: r.ovr, tier } } : a))).catch(() => {});
+    if (me.ovr !== r.ovr || me.tier !== tier) api.updateCard({ ovr: r.ovr, tier }).then(() => acct.setProfile({ ...me, ovr: r.ovr, tier })).catch(() => {});
   }, [api, me?.uid, r?.ovr]);
 
   let body;
   if (!configured) body = <NotSetUp />;
-  else if (err) body = <div className="card fr-empty"><div className="h3">Friends couldn't load</div><div className="muted small">{err}</div><button className="btn ghost sm" onClick={() => { setErr(null); loadFriendsApi().then((a) => { setApi(a); a.onAuth(setAuth); }).catch((e) => setErr(e.message)); }}>Try again</button></div>;
+  else if (err) body = <div className="card fr-empty"><div className="h3">Friends couldn't load</div><div className="muted small">{err}</div><button className="btn ghost sm" onClick={acct.retry}>Try again</button></div>;
   else if (!api || auth === undefined) body = <div className="fr-loading"><div className="spinner" />Loading Friends…</div>;
-  else if (!auth.user) body = <AuthScreen api={api} state={state} />;
-  else if (!auth.profile) body = <UsernameScreen api={api} r={r} onDone={(p) => setAuth((a) => ({ ...a, profile: p }))} />;
-  else body = <Feed api={api} me={auth.profile} email={auth.user.email} state={state} actions={actions} toast={toast} postWid={postWid} clearPostWid={clearPostWid} />;
+  else if (!auth.user || (!auth.profile && viaForm)) body = <><div className="h1" style={{ marginBottom: 6 }}>Friends</div><div className="muted" style={{ marginBottom: 18 }}>Post your workouts and hype up your friends' sessions. Only friends you accept can see your posts. Your account also backs up all your Fodder data.</div><AccountForm api={api} r={r} onSignedIn={({ profile }) => { if (profile) acct.setProfile(profile); setViaForm(false); }} /></>;
+  else if (!auth.profile) body = <UsernameScreen api={api} r={r} onDone={acct.setProfile} />;
+  else body = <Feed api={api} me={auth.profile} state={state} actions={actions} toast={toast} postWid={postWid} clearPostWid={clearPostWid} />;
 
   return <div className="scroll fr">{body}</div>;
 }
@@ -94,38 +119,47 @@ function NotSetUp() {
   );
 }
 
-// ------------------------------------------------------------------ sign in / up
-function AuthScreen({ api, state }) {
-  const [mode, setMode] = useState("up"); // up | in | reset
-  const [email, setEmail] = useState(""), [pw, setPw] = useState("");
+// ------------------------------------------------------------------ sign in / create account (used here and at first launch)
+export function AccountForm({ api, r, onSignedIn, startMode = "up" }) {
+  const [mode, setMode] = useState(startMode); // up | in | reset
+  const [email, setEmail] = useState(""), [pw, setPw] = useState(""), [name, setName] = useState("");
+  const [created, setCreated] = useState(false); // account made but username still needed
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
+  const nameOk = /^[A-Za-z0-9_.]{3,20}$/.test(name);
   const submit = async (e) => {
-    e.preventDefault(); if (busy) return; setMsg(null); setBusy(true);
+    e.preventDefault(); if (busy) return; setMsg(null);
+    if (mode === "up" && !nameOk) return setMsg({ text: "Usernames are 3–20 letters, numbers, _ or ." });
+    setBusy(true);
     try {
-      if (mode === "up") await api.signUp(email, pw);
-      else if (mode === "in") await api.signIn(email, pw);
-      else { await api.resetPassword(email); setMsg({ ok: true, text: "Check your email for a link to reset your password." }); }
+      if (mode === "up") {
+        if (!created) { await api.signUp(email, pw); setCreated(true); }
+        const p = await api.claimUsername(name, { ovr: r?.ovr ?? 0, tier: tierOf(r?.ovr ?? 0).k });
+        await onSignedIn({ mode: "up", profile: p });
+      } else if (mode === "in") {
+        await api.signIn(email, pw);
+        await onSignedIn({ mode: "in" });
+      } else { await api.resetPassword(email); setMsg({ ok: true, text: "Check your email for a link to reset your password." }); }
     } catch (e2) { setMsg({ text: e2.message }); }
     setBusy(false);
   };
+  const go = (m) => { setMode(m); setMsg(null); };
   return (
-    <>
-      <div className="h1" style={{ marginBottom: 6 }}>Friends</div>
-      <div className="muted" style={{ marginBottom: 18 }}>Post your workouts and hype up your friends' sessions. Only friends you accept can see your posts.</div>
-      <form className="card stack" onSubmit={submit}>
-        <div className="h3">{mode === "up" ? "Create your account" : mode === "in" ? "Sign in" : "Reset your password"}</div>
-        <input className="input" type="email" autoComplete="email" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        {mode !== "reset" && <input className="input" type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder={mode === "up" ? "Password (6+ characters)" : "Password"} value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} />}
-        {msg && <div className={"small " + (msg.ok ? "good" : "bad")} role="alert">{msg.text}</div>}
-        <button className="btn primary block" disabled={busy}>{busy ? "…" : mode === "up" ? "Create account" : mode === "in" ? "Sign in" : "Send reset link"}</button>
-        <div className="fr-auth-links small">
-          {mode !== "up" && <button type="button" className="link" onClick={() => { setMode("up"); setMsg(null); }}>New here? Create an account</button>}
-          {mode !== "in" && <button type="button" className="link" onClick={() => { setMode("in"); setMsg(null); }}>Already have an account? Sign in</button>}
-          {mode === "in" && <button type="button" className="link" onClick={() => { setMode("reset"); setMsg(null); }}>Forgot password?</button>}
-        </div>
-      </form>
-      <div className="tiny muted" style={{ marginTop: 12 }}>Your training log stays on your phone. Only workouts you choose to post are shared, and only with your friends.</div>
-    </>
+    <form className="card stack" onSubmit={submit}>
+      <div className="h3">{mode === "up" ? "Create your account" : mode === "in" ? "Sign in" : "Reset your password"}</div>
+      {!created && <input className="input" type="email" autoComplete="email" inputMode="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />}
+      {mode !== "reset" && !created && <input className="input" type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder={mode === "up" ? "Password (6+ characters)" : "Password"} value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} />}
+      {mode === "up" && <>
+        <div className="fr-at"><span>@</span><input className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} placeholder="username" aria-label="Username" value={name} onChange={(e) => setName(e.target.value.replace(/[^A-Za-z0-9_.]/g, ""))} /></div>
+        <div className="tiny muted" style={{ marginTop: -4 }}>{created ? "Your account is made. Pick a different username." : "Friends find you by this. 3–20 letters, numbers, _ or . It can't be changed later."}</div>
+      </>}
+      {msg && <div className={"small " + (msg.ok ? "good" : "bad")} role="alert">{msg.text}</div>}
+      <button className="btn primary block" disabled={busy}>{busy ? "…" : mode === "up" ? (created ? "Save username" : "Create account") : mode === "in" ? "Sign in" : "Send reset link"}</button>
+      {!created && <div className="fr-auth-links small">
+        {mode !== "up" && <button type="button" className="link" onClick={() => go("up")}>New here? Create an account</button>}
+        {mode !== "in" && <button type="button" className="link" onClick={() => go("in")}>Already have an account? Sign in</button>}
+        {mode === "in" && <button type="button" className="link" onClick={() => go("reset")}>Forgot password?</button>}
+      </div>}
+    </form>
   );
 }
 
@@ -152,7 +186,7 @@ function UsernameScreen({ api, r, onDone }) {
 }
 
 // ------------------------------------------------------------------ feed
-function Feed({ api, me, email, state, actions, toast, postWid, clearPostWid }) {
+function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
   const [posts, setPosts] = useState(null), [feedErr, setFeedErr] = useState(null);
   const [reqs, setReqs] = useState({ incoming: [], outgoing: [] });
   const [friends, setFriends] = useState(null);
@@ -210,7 +244,7 @@ function Feed({ api, me, email, state, actions, toast, postWid, clearPostWid }) 
 
       {!showPrompt && state.workouts.length > 0 && <button className="btn ghost block" style={{ marginTop: 6 }} onClick={() => setCompose("pick")}><Icon n="plus" s={16} /> Post a workout</button>}
 
-      {people && <PeopleSheet api={api} me={me} email={email} reqs={reqs} friends={friends || []} toast={toast} onClose={() => setPeople(false)} />}
+      {people && <PeopleSheet api={api} me={me} reqs={reqs} friends={friends || []} toast={toast} onClose={() => setPeople(false)} />}
       {compose && <ComposeSheet api={api} me={me} state={state} wid={compose === "pick" ? null : compose} friendsCount={friends?.length ?? 0} toast={toast}
         onPosted={(wid, pid) => { actions.markPosted(wid, pid); setCompose(null); toast({ text: friends?.length ? "Posted to your friends." : "Posted. Add friends so they can see it." }); }} onClose={() => setCompose(null)} />}
     </>
@@ -310,7 +344,7 @@ function ComposeSheet({ api, me, state, wid, friendsCount, toast, onPosted, onCl
   );
 }
 
-function PeopleSheet({ api, me, email, reqs, friends, toast, onClose }) {
+function PeopleSheet({ api, me, reqs, friends, toast, onClose }) {
   const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
   const add = async (e) => {
     e.preventDefault(); const name = q.trim().replace(/^@/, ""); if (!name || busy) return; setBusy(true); setMsg(null);
@@ -325,10 +359,10 @@ function PeopleSheet({ api, me, email, reqs, friends, toast, onClose }) {
     setBusy(false);
   };
   return (
-    <Sheet title="Friends" onClose={onClose}>
+    <SidePanel title="Friends" onClose={onClose}>
       <div className="fr-me">
         <Avatar name={me.username} tier={me.tier} size={44} />
-        <div style={{ flex: 1, minWidth: 0 }}><b>@{me.username}</b><div className="tiny muted">{email}</div></div>
+        <b style={{ flex: 1, minWidth: 0, fontSize: 17 }}>@{me.username}</b>
         <button className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(me.username).then(() => toast({ text: "Username copied." })).catch(() => {})}>Copy</button>
       </div>
       <form className="fr-add" onSubmit={add}>
@@ -355,6 +389,6 @@ function PeopleSheet({ api, me, email, reqs, friends, toast, onClose }) {
           <button className="btn subtle sm" onClick={() => { if (confirm(`Remove @${f.username} as a friend?`)) api.removeFriend(f.uid).catch((e) => toast({ text: e.message })); }}>Remove</button></div>
       ))}
       <button className="btn ghost block" style={{ marginTop: 22 }} onClick={() => api.signOut()}><Icon n="logout" s={16} /> Sign out of Friends</button>
-    </Sheet>
+    </SidePanel>
   );
 }
