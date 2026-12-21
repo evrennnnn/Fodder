@@ -23,6 +23,9 @@ const P = {
   scale: "M5 4h14l1 16H4zM12 8v3M9 9.5l3 1.5", list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01", more: "M5 12h.01M12 12h.01M19 12h.01",
   alert: "M12 3 2 20h20zM12 10v4M12 17h.01", target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01",
   trend: "M3 17l6-6 4 4 8-8M15 7h6v6",
+  sticker: "M15 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9zM15 21v-3.5a2.5 2.5 0 0 1 2.5-2.5H21M8.5 9.5h.01M15.5 9.5h.01M8.5 13.5c1.8 1.6 5.2 1.6 7 0",
+  image: "M4 5h16v14H4zM4 16l4.5-4.5 4 4 3-3 4.5 4.5M15.5 9h.01",
+  layout: "M4 4h16v16H4zM4 9.5h16M10 9.5V20",
 };
 export function Icon({ n, s = 22, w = 1.8, style }) {
   return (

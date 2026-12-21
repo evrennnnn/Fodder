@@ -347,13 +347,15 @@ function StickerThumb({ def, d }) {
 }
 
 const FORMATS = [["story", "Story", 1080, 1920], ["post", "Post", 1080, 1350]];
-const BGS = [["dark", "Purple"], ["black", "Black"], ["photo", "Photo"], ["clear", "Clear"]];
+const BGS = [["dark", "Purple"], ["black", "Black"], ["photo", "Photo"], ["clear", "Clear (see-through)"]];
 
 export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
   const w = state.workouts.find((x) => x.id === wid);
   const d = useMemo(() => (w ? shareData(state, r, w) : null), [w, state, r]);
   const [cfg, setCfg] = useState(() => ({ fmt: "story", tpl: "stats", bg: "dark", stickers: [] }));
   const [sel, setSel] = useState(-1);
+  const [panel, setPanel] = useState(null); // "stickers" | "bg" | "preset"
+  const [fmtOpen, setFmtOpen] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
@@ -449,44 +451,100 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
   };
 
   if (!w || !d) return null;
-  const selDef = sel >= 0 ? cfg.stickers[sel] : null;
+  const selDef = sel >= 0 && !panel ? cfg.stickers[sel] : null;
+  const toggle = (p) => { setPanel((cur) => (cur === p ? null : p)); setFmtOpen(false); setSel(-1); };
   return (
     <div className="overlay share">
       <div className="share-top">
         <button className="btn subtle sm" onClick={onClose}>{fresh ? "Not now" : "Close"}</button>
-        <div className="h3">{fresh ? "Workout saved" : "Share workout"}</div>
+        <div className="share-fmt">
+          <button className="share-fmt-btn" onClick={() => setFmtOpen(!fmtOpen)} aria-expanded={fmtOpen} aria-haspopup="menu">
+            {FORMATS.find((f) => f[0] === cfg.fmt)[1]} <Icon n="down" s={16} />
+          </button>
+          {fmtOpen && (
+            <div className="share-fmt-menu" role="menu">
+              {FORMATS.map(([k, l, fw, fh]) => (
+                <button key={k} role="menuitemradio" aria-checked={cfg.fmt === k} className={cfg.fmt === k ? "on" : ""} onClick={() => { setFmt(k); setFmtOpen(false); }}>
+                  <span className="share-fmt-shape" style={{ aspectRatio: `${fw} / ${fh}` }} />
+                  <span><b>{l}</b><small>{k === "story" ? "9:16 · Instagram & TikTok stories" : "4:5 · Feed posts"}</small></span>
+                  {cfg.fmt === k && <Icon n="check" s={16} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button className="btn primary sm" onClick={share} disabled={busy}><Icon n="upload" s={16} /> Share</button>
       </div>
-      <div className="share-stage" onPointerDown={(e) => { if (e.target === e.currentTarget) setSel(-1); }}>
-        <canvas ref={canvasRef} className={"share-canvas" + (cfg.bg === "clear" ? " clear" : "")} style={{ aspectRatio: `${W} / ${H}` }}
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-label="Workout image preview. Drag stickers to move them; pinch to resize and rotate." />
-      </div>
-      <div className="share-panel">
-        {selDef ? (
-          <div className="share-tools">
-            <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, s: Math.max(0.25, s.s / 1.2) }))} aria-label="Smaller">−</button>
-            <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, s: Math.min(4, s.s * 1.2) }))} aria-label="Bigger">+</button>
-            <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, r: s.r + Math.PI / 12 }))}>Rotate</button>
-            <button className="btn ghost sm" onClick={remove}><Icon n="trash" s={15} /> Remove</button>
-            <button className="btn subtle sm" onClick={() => setSel(-1)}>Done</button>
-          </div>
-        ) : (
-          <>
-            <div className="share-row">{TEMPLATES.map(([k, l]) => <button key={k} className={"chip" + (cfg.tpl === k ? " on" : "")} onClick={() => setCfg((c) => ({ ...c, tpl: k }))}>{l}</button>)}</div>
-            <div className="share-row">
-              {FORMATS.map(([k, l]) => <button key={k} className={"chip" + (cfg.fmt === k ? " on" : "")} onClick={() => setFmt(k)}>{l}</button>)}
-              <span className="share-sep" />
-              {BGS.map(([k, l]) => <button key={k} className={"chip" + (cfg.bg === k ? " on" : "")} onClick={() => setBg(k)}>{l}</button>)}
-              {photo && cfg.bg === "photo" && <button className="chip" onClick={() => fileRef.current?.click()}>Change photo</button>}
-            </div>
-          </>
-        )}
-        <div className="share-stickers" aria-label="Stickers">
-          {STICKERS.map((s) => <button key={s.id} className="share-sticker" onClick={() => addSticker(s.id)} aria-label={`Add ${s.label} sticker`}><StickerThumb def={s} d={d} /></button>)}
+
+      <div className="share-body">
+        <div className="share-stage" onPointerDown={(e) => { if (panel || fmtOpen) { setPanel(null); setFmtOpen(false); return; } if (e.target === e.currentTarget) setSel(-1); }}>
+          <canvas ref={canvasRef} className={"share-canvas" + (cfg.bg === "clear" ? " clear" : "")}
+            onPointerDown={(e) => { if (panel || fmtOpen) return; e.stopPropagation(); onDown(e); }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+            aria-label="Workout image preview. Drag stickers to move them; pinch to resize and rotate." />
         </div>
-        <div className="tiny muted" style={{ textAlign: "center" }}>Tap a sticker to add it. Drag to move, pinch to resize or rotate.</div>
+
+        <div className={"share-drawer" + (panel ? " open" : "")} aria-hidden={!panel}>
+          <div className="share-drawer-in">
+            {panel === "stickers" && (
+              <>
+                <div className="share-drawer-h">Stickers</div>
+                <div className="share-grid">
+                  {STICKERS.map((s) => <button key={s.id} className="share-sticker" onClick={() => addSticker(s.id)} aria-label={`Add ${s.label} sticker`}><StickerThumb def={s} d={d} /></button>)}
+                </div>
+                <div className="tiny muted share-hint">Tap to add. Drag to move, pinch to resize or rotate.</div>
+              </>
+            )}
+            {panel === "bg" && (
+              <>
+                <div className="share-drawer-h">Background</div>
+                {BGS.map(([k, l]) => (
+                  <button key={k} className={"share-opt" + (cfg.bg === k ? " on" : "")} onClick={() => setBg(k)}>
+                    <span className={"share-swatch sw-" + k} style={k === "photo" && photo ? { backgroundImage: `url(${photo.src})` } : null}>{k === "photo" && !photo && <Icon n="plus" s={16} />}</span>{l}
+                  </button>
+                ))}
+                {photo && <button className="btn ghost sm block" onClick={() => fileRef.current?.click()}>Change photo</button>}
+              </>
+            )}
+            {panel === "preset" && (
+              <>
+                <div className="share-drawer-h">Preset</div>
+                {TEMPLATES.map(([k, l]) => (
+                  <button key={k} className={"share-preset" + (cfg.tpl === k ? " on" : "")} onClick={() => setCfg((c) => ({ ...c, tpl: k }))}>
+                    <TemplateThumb tpl={k} cfg={cfg} d={d} photo={photo} W={W} H={H} ready={fontsReady + tick} />
+                    <span>{l}</span>
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="share-rail">
+          {[["stickers", "Stickers", "sticker"], ["bg", "Background", "image"], ["preset", "Preset", "layout"]].map(([k, l, ic]) => (
+            <button key={k} className={"share-rail-btn" + (panel === k ? " on" : "")} onClick={() => toggle(k)} aria-expanded={panel === k}>
+              <span className="share-rail-ic"><Icon n={ic} s={22} /></span>{l}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={"share-tools" + (selDef ? " show" : "")}>
+        <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, s: Math.max(0.25, s.s / 1.2) }))} aria-label="Smaller">−</button>
+        <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, s: Math.min(4, s.s * 1.2) }))} aria-label="Bigger">+</button>
+        <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, r: s.r + Math.PI / 12 }))}>Rotate</button>
+        <button className="btn ghost sm" onClick={remove}><Icon n="trash" s={15} /> Remove</button>
+        <button className="btn subtle sm" onClick={() => setSel(-1)}>Done</button>
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickPhoto} />
     </div>
   );
+}
+
+function TemplateThumb({ tpl, cfg, d, photo, W, H, ready }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const c = ref.current, k = 0.2; c.width = Math.round(W * k); c.height = Math.round(H * k);
+    const ctx = c.getContext("2d"); ctx.save(); ctx.scale(k, k); render(ctx, W, H, { ...cfg, tpl, stickers: [] }, d, photo, -1); ctx.restore();
+  }, [tpl, cfg.bg, d, photo, W, H, ready]);
+  return <canvas ref={ref} className={"share-preset-c" + (cfg.bg === "clear" ? " clear" : "")} style={{ aspectRatio: `${W} / ${H}` }} aria-hidden="true" />;
 }
