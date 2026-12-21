@@ -8,6 +8,7 @@ import { Train, Generator, ActiveWorkout, startWorkoutState, convertActive, Work
 import { Progress, BodySheet } from "./progress.jsx";
 import { Nutrition } from "./nutrition.jsx";
 import { Insights } from "./insights.jsx";
+import { ShareComposer } from "./share.jsx";
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
 const TABS = [["home", "Home", "home"], ["progress", "Progress", "progress"], ["train", "Train", "train"], ["nutrition", "Nutrition", "nutrition"], ["insights", "Insights", "coach"]];
@@ -53,7 +54,7 @@ function App() {
 
   // rating change animation
   useEffect(() => {
-    if (!r || rateUp || (state.active && overlay === "workout")) return;
+    if (!r || rateUp || overlay?.share || (state.active && overlay === "workout")) return;
     if (state.lastSeenOvr == null) { update((s) => { s.lastSeenOvr = r.ovr; }); return; }
     if (r.ovr > state.lastSeenOvr) setRateUp({ from: state.lastSeenOvr, to: r.ovr });
     else if (r.ovr < state.lastSeenOvr) { setToast({ text: `Rating adjusted to ${r.ovr}. Tap your card to see why.` }); update((s) => { s.lastSeenOvr = r.ovr; }); }
@@ -72,10 +73,11 @@ function App() {
       const w = { ...convertActive(state.active, state.profile.units), rpe, pain, notes };
       const prs = computePRs([...state.workouts, w]).filter((x) => x.wid === w.id).length;
       update((s) => { s.workouts.push(w); if (w.dayIndex != null && s.program) s.nextDay = (w.dayIndex + 1) % s.program.days.length; s.active = null; });
-      setOverlay(null); setTab("home");
+      setOverlay({ share: w.id, fresh: true }); setTab("home");
       setToast({ text: `Workout saved${prs ? ` with ${prs} PR${prs > 1 ? "s" : ""}` : ""}. Attributes updated.` });
     },
     openWorkout: (id) => setOverlay({ wid: id }),
+    shareWorkout: (id) => setOverlay({ share: id, back: overlay }),
     editWorkout: (id, exercises) => update((s) => { const w = s.workouts.find((x) => x.id === id); if (w) w.exercises = exercises; }),
     deleteWorkout: (id) => update((s) => { s.workouts = s.workouts.filter((x) => x.id !== id); }),
     deleteCardio: (id) => update((s) => { s.cardio = s.cardio.filter((x) => x.id !== id); }),
@@ -133,6 +135,7 @@ function App() {
       {overlay === "card" && <PlayerPage state={state} r={r} lvl={lvl} onBack={() => setOverlay(null)} />}
       {overlay === "settings" && <Settings state={state} storable={storable} update={update} onRestore={restore} onReset={() => { setState({ ...emptyState(), updatedAt: Date.now() }); setOverlay(null); }} onBack={() => setOverlay(null)} onEdit={() => setOverlay("editProfile")} toast={setToast} />}
       {overlay === "workout" && state.active && <ActiveWorkout state={state} actions={actions} />}
+      {overlay?.share && <ShareComposer state={state} r={r} wid={overlay.share} fresh={overlay.fresh} toast={setToast} onClose={() => setOverlay(overlay.back || null)} />}
       {overlay?.wid && <WorkoutDetail state={state} id={overlay.wid} actions={actions} onBack={() => setOverlay(null)} />}
 
       {sheet === "gen" && <Generator state={state} onSave={actions.saveProgram} onClose={() => setSheet(null)} />}

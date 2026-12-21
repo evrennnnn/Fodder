@@ -261,3 +261,20 @@ button.setno { height: 42px; }
 .nav button.main.on .disc svg { color: #0E0A18; }
 .nav button.main:active .disc { transform: scale(.94); }
 .toast { bottom: calc(env(safe-area-inset-bottom) + 118px); }
+
+/* ---- workout share composer ---- */
+.overlay.share { display: flex; flex-direction: column; background: var(--bg); }
+.share-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(env(safe-area-inset-top) + 10px) 14px 8px; }
+.share-top .h3 { flex: 1; text-align: center; }
+.share-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 6px 16px; }
+.share-canvas { max-width: 100%; max-height: 100%; height: 100%; width: auto; border-radius: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.6); touch-action: none; display: block; }
+.share-canvas.clear { background: repeating-conic-gradient(#1D1A26 0 25%, #121019 0 50%) 0 0 / 22px 22px; }
+.share-panel { padding: 8px 0 calc(env(safe-area-inset-bottom) + 10px); display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); background: var(--bg); }
+.share-row { display: flex; gap: 6px; overflow-x: auto; padding: 0 14px; scrollbar-width: none; align-items: center; }
+.share-row::-webkit-scrollbar, .share-stickers::-webkit-scrollbar { display: none; }
+.share-row .chip { flex: none; }
+.share-sep { width: 1px; height: 22px; background: var(--line); flex: none; margin: 0 4px; }
+.share-tools { display: flex; gap: 6px; padding: 0 14px; justify-content: center; flex-wrap: wrap; }
+.share-stickers { display: flex; gap: 8px; overflow-x: auto; padding: 2px 14px; scrollbar-width: none; }
+.share-sticker { flex: none; width: 72px; height: 72px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+.share-sticker:active { transform: scale(.95); }
