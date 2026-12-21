@@ -290,6 +290,7 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
       {p.hasImage ? <>
         <div className="fr-media">
           <PostImage api={api} pid={p.id} ratio={p.imgRatio || 9 / 16} alt={`${p.username}'s ${w.name || "workout"}`} />
+          {hasSong && <button className={"fr-mute" + (fa.muted ? "" : " on")} onClick={() => feedAudio.toggle(p.id)} aria-pressed={!fa.muted} aria-label={fa.muted ? "Turn sound on" : "Turn sound off"}><Icon n={fa.muted ? "mute" : "sound"} s={24} w={2} /></button>}
         </div>
         {p.caption && <div className="fr-caption" style={{ marginTop: 10 }}><b>@{p.username}</b> {p.caption}</div>}
       </> : <>
@@ -315,7 +316,6 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
       <div className="fr-actions">
         <button className={"fr-act" + (liked ? " on" : "")} onClick={toggleLike} aria-pressed={liked} aria-label={liked ? "Unlike" : "Like"}><Icon n="heart" s={22} />{likes.length > 0 && <span className="num">{likes.length}</span>}</button>
         <button className="fr-act" onClick={() => setOpen(!open)} aria-label="Comments"><Icon n="msg" s={21} />{comments.length > 0 && <span className="num">{comments.length}</span>}</button>
-        {hasSong && <button className={"fr-mute" + (fa.muted ? "" : " on")} onClick={() => feedAudio.toggle(p.id)} aria-pressed={!fa.muted} aria-label={fa.muted ? "Turn sound on" : "Turn sound off"}><Icon n={fa.muted ? "mute" : "sound"} s={18} /></button>}
       </div>
       {likes.length > 0 && <div className="tiny muted fr-likes">Liked by {likeNames.slice(0, 3).join(", ")}{likeNames.length > 3 ? ` and ${likeNames.length - 3} more` : ""}</div>}
       {comments.length > 2 && !open && <button className="link tiny" onClick={() => setOpen(true)}>View all {comments.length} comments</button>}
