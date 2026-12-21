@@ -278,9 +278,9 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
       <header className="fr-post-h">
         <Avatar name={p.username} tier={p.tier} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="fr-name">@{p.username} <TierTag ovr={p.ovr} tier={p.tier} /> <span className="fr-ago">· {ago(p.createdAt)}</span></div>
-          {p.song ? <SongLine song={p.song} playing={playingHere} />
-            : <div className="tiny muted">{new Date(w.startedAt || p.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>}
+          <div className="fr-name">@{p.username} <TierTag ovr={p.ovr} tier={p.tier} /></div>
+          <div className="tiny muted">{ago(p.createdAt)} · {new Date(w.startedAt || p.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
+          {p.song && <SongLine song={p.song} playing={playingHere} />}
         </div>
         {mine && <div style={{ position: "relative" }}>
           <button className="btn subtle sm" onClick={() => setMenu(!menu)} aria-label="Post options"><Icon n="dots" s={20} /></button>

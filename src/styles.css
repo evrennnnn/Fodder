@@ -411,8 +411,8 @@ button.setno { height: 42px; }
 .fr-post .fr-post-h { margin-bottom: 10px; }
 .fr-media { position: relative; }
 .fr-media .fr-img { border-radius: 0; max-height: none; }
-.fr-mute { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; background: var(--bg2); color: var(--tx2); display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); }
-.fr-mute.on { background: var(--pdim); color: var(--p2); border-color: rgba(155,114,255,.5); }
+.fr-mute { margin-left: auto; padding: 6px; color: var(--tx2); display: flex; align-items: center; justify-content: center; background: none; border: 0; }
+.fr-mute.on { color: var(--p2); }
 .fr-mute:active { transform: scale(.92); }
 .fr-songline { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12.5px; color: var(--tx2); min-width: 0; }
 .fr-songtxt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
