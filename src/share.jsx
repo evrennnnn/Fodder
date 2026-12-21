@@ -400,7 +400,7 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast, onPosted }
   const [postOpen, setPostOpen] = useState(null); // jpeg data url while the post sheet is open
   const w = state.workouts.find((x) => x.id === wid);
   const d = useMemo(() => (w ? shareData(state, r, w) : null), [w, state, r]);
-  const [cfg, setCfg] = useState(() => ({ fmt: "story", tpl: "hero", bg: "dark", stickers: [] }));
+  const [cfg, setCfg] = useState(() => ({ fmt: "post", tpl: "hero", bg: "dark", stickers: [] }));
   const [sel, setSel] = useState(-1);
   const [panel, setPanel] = useState(null); // "preset" | "stickers" | "text" | "bg"
   const [tDraft, setTDraft] = useState({ text: "", font: "clean", color: "#FFFFFF", box: false });
