@@ -10,7 +10,7 @@ import { Nutrition } from "./nutrition.jsx";
 import { Insights } from "./insights.jsx";
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
-const TABS = [["home", "Home", "home"], ["train", "Train", "train"], ["progress", "Progress", "progress"], ["nutrition", "Nutrition", "nutrition"], ["insights", "Insights", "coach"]];
+const TABS = [["home", "Home", "home"], ["progress", "Progress", "progress"], ["train", "Train", "train"], ["nutrition", "Nutrition", "nutrition"], ["insights", "Insights", "coach"]];
 
 function App() {
   const [state, setState] = useState(() => loadLocal() || emptyState());
@@ -126,7 +126,7 @@ function App() {
       )}
       <nav className="nav" aria-label="Main">
         {TABS.map(([k, l, ic]) => (
-          <button key={k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setOverlay(null); if (k === "progress") setProgressTab("overview"); }} aria-current={tab === k ? "page" : undefined}><Icon n={ic} s={23} />{l}</button>
+          <button key={k} onClick={() => { setTab(k); setOverlay(null); if (k === "progress") setProgressTab("overview"); }} aria-current={tab === k ? "page" : undefined} className={(tab === k ? "on" : "") + (k === "train" ? " main" : "")}>{k === "train" ? <><span className="disc"><Icon n={ic} s={28} w={2.2} /></span><span className="disc-gap" /></> : <Icon n={ic} s={23} />}{l}</button>
         ))}
       </nav>
 

@@ -22,7 +22,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .disp { font-family: var(--fd); letter-spacing: .01em; }
 
 .app { height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; position: relative; background: var(--bg); }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 100px); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 112px); }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .eyebrow { font-size: 12.5px; color: #B4B1C0; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
 .h1 { font-family: var(--fd); font-weight: 700; font-size: 30px; line-height: 1.05; letter-spacing: .01em; }
@@ -247,3 +247,17 @@ button.setno { height: 42px; }
 .pc-fr.icon .pc-frame { animation: frglow 3.6s ease-in-out infinite; }
 @keyframes frglow { 50% { opacity: .86 } }
 @media (prefers-reduced-motion: reduce) { .pc-fr.icon .pc-frame { animation: none; } }
+
+/* Train: raised main button in the middle of the tab bar */
+.nav button.main { position: relative; color: #B4B1C0; font-weight: 600; letter-spacing: .04em; }
+.nav button.main.on { color: var(--tx); }
+.nav button.main .disc-gap { display: block; width: 23px; height: 23px; }
+.nav button.main .disc { position: absolute; left: 50%; top: -38px; width: 64px; height: 64px; margin-left: -32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: #0E0A18;
+  background: linear-gradient(160deg, #A684FF, #8A5FF5);
+  box-shadow: 0 0 0 6px var(--bg), 0 10px 28px rgba(155,114,255,.35);
+  transition: transform .15s ease, box-shadow .2s ease; }
+.nav button.main.on .disc { background: linear-gradient(160deg, #B99BFF, #7F55F0); box-shadow: 0 0 0 6px var(--bg), 0 10px 30px rgba(155,114,255,.6); }
+.nav button.main.on .disc svg { color: #0E0A18; }
+.nav button.main:active .disc { transform: scale(.94); }
+.toast { bottom: calc(env(safe-area-inset-bottom) + 118px); }
