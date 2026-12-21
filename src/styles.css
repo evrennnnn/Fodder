@@ -4,8 +4,9 @@
   --p: #9B72FF; --p2: #C4A8FF; --pdim: rgba(155,114,255,.14);
   --tx: #FFFFFF; --tx2: #9693A1; --tx3: #6E6B7A;
   --good: #5FD39A; --warn: #F2B65A; --bad: #FF6B7A;
-  --fd: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
-  --fb: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fd: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fb: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fn: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --r: 18px;
   color-scheme: dark;
 }
@@ -201,3 +202,22 @@ button.setno { height: 42px; }
 .ins.bad .ic { background: rgba(255,107,122,.14); color: var(--bad); }
 .ins.good .ic { background: rgba(95,211,154,.14); color: var(--good); }
 .meter { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+
+/* ---------- Type system: Geist for words, Geist Mono for numbers (sleek, quiet, stoic) ---------- */
+.h1 { font-weight: 600; font-size: 28px; letter-spacing: -.025em; line-height: 1.1; }
+.h2 { font-weight: 600; font-size: 15px; letter-spacing: .16em; }
+.disp { font-weight: 600 !important; font-style: normal !important; letter-spacing: -.015em; }
+.eyebrow { letter-spacing: .14em; font-weight: 500; }
+.btn { font-weight: 600; letter-spacing: .01em; }
+.pill { font-weight: 600; letter-spacing: .08em; }
+.nav button { font-weight: 500; letter-spacing: .02em; }
+.tile .v { font-family: var(--fn); font-weight: 500; font-size: 24px; letter-spacing: -.03em; }
+.tile .v span { font-family: var(--fb) !important; letter-spacing: 0; }
+.pc-ovr { font-family: var(--fn); font-weight: 500; letter-spacing: -.05em; }
+.pc-pos { font-weight: 600; letter-spacing: .18em; font-size: calc(var(--w, 236px) * .068); }
+.pc-tier, .pc-arch, .pc-prov { font-weight: 600; }
+.pc-name { font-weight: 600; letter-spacing: .14em; font-size: calc(var(--w, 236px) * .088); }
+.pc-attrs b { font-family: var(--fn); font-weight: 500; font-size: calc(var(--w, 236px) * .074); }
+.pc-attrs span { font-family: var(--fb); font-weight: 500; font-size: calc(var(--w, 236px) * .048); letter-spacing: .14em; }
+.attr .k, .attr .v, .live-t, .delta, .setno { font-family: var(--fn); font-weight: 500; }
+.live-t { letter-spacing: -.04em; }
