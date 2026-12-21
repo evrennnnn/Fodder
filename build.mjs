@@ -50,7 +50,7 @@ ${SPLASHES}
 <script>${reactDom}</script>
 <script>${js}</script>
 <script>(function(){var el=document.getElementById("splash");var wait=Math.max(0,1000-performance.now());setTimeout(function(){el.classList.add("out");setTimeout(function(){el.remove()},400)},wait)})();</script>
-<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}</script>
+<script>if("serviceWorker" in navigator){var hadSW=!!navigator.serviceWorker.controller,reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(hadSW&&!reloaded){reloaded=true;location.reload()}});window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(function(r){r.update().catch(function(){})}).catch(()=>{})})}</script>
 </body>
 </html>`;
 writeFileSync("index.html", html);
