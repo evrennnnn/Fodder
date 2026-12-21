@@ -683,35 +683,47 @@ const player = (() => { let a = null, cur = null, subs = new Set(); const emit =
   }; })();
 export const songPlayer = player;
 
-// Apple's search doesn't allow reading results across websites with fetch, so load it as a script (JSONP), which it supports.
+// Music catalogues don't allow reading results across websites with fetch, so load them as scripts (JSONP).
 let jsonpN = 0;
-function itunesSearch(term) {
+function jsonp(url) {
   return new Promise((resolve, reject) => {
     const cb = `__fdSongs${++jsonpN}`, s = document.createElement("script");
     const done = () => { clearTimeout(t); delete window[cb]; s.remove(); };
-    const t = setTimeout(() => { done(); reject(new Error("timeout")); }, 9000);
+    const t = setTimeout(() => { done(); reject(new Error("timed out")); }, 8000);
     window[cb] = (j) => { done(); resolve(j); };
-    s.onerror = () => { done(); reject(new Error("network")); };
-    s.src = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=12&country=${region()}&callback=${cb}`;
+    s.onerror = () => { done(); reject(new Error("blocked")); };
+    s.src = url + (url.includes("?") ? "&" : "?") + "callback=" + cb;
     document.head.appendChild(s);
   });
 }
+// Apple Music first, Deezer if Apple can't be reached. Both give 30-second previews.
+async function searchSongs(term) {
+  const errs = [];
+  try {
+    const j = await jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=12&country=${region()}`);
+    return { src: "Apple Music", list: (j.results || []).filter((x) => x.previewUrl).map((x) => ({ title: x.trackName, artist: x.artistName, art: (x.artworkUrl100 || "").replace("100x100", "200x200"), preview: x.previewUrl, url: x.trackViewUrl })) };
+  } catch (e) { errs.push("Apple " + e.message); }
+  try {
+    const j = await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(term)}&limit=12&output=jsonp`);
+    if (j.error) throw new Error(j.error.message || "error");
+    return { src: "Deezer", list: (j.data || []).filter((x) => x.preview).map((x) => ({ title: x.title, artist: x.artist?.name || "", art: x.album?.cover_medium || "", preview: x.preview, url: x.link })) };
+  } catch (e) { errs.push("Deezer " + e.message); }
+  throw new Error(errs.join(", "));
+}
 const region = () => { const m = (navigator.language || "").match(/-([A-Z]{2})$/i); return m ? m[1].toUpperCase() : "US"; };
 export function SongPicker({ song, onChange }) {
-  const [q, setQ] = useState(""), [res, setRes] = useState([]), [state, setState] = useState("idle");
+  const [q, setQ] = useState(""), [res, setRes] = useState([]), [state, setState] = useState("idle"), [why, setWhy] = useState(""), [src, setSrc] = useState("");
   const playing = player.use();
   useEffect(() => () => player.stop(), []);
   useEffect(() => {
     const t = q.trim(); if (t.length < 2) { setRes([]); setState("idle"); return; }
     setState("loading");
+    let gone = false;
     const h = setTimeout(async () => {
-      try {
-        const j = await itunesSearch(t);
-        setRes((j.results || []).filter((x) => x.previewUrl).map((x) => ({ title: x.trackName, artist: x.artistName, art: (x.artworkUrl100 || "").replace("100x100", "200x200"), preview: x.previewUrl, url: x.trackViewUrl })));
-        setState("done");
-      } catch (e) { setState("error"); }
+      try { const r = await searchSongs(t); if (!gone) { setRes(r.list); setSrc(r.src); setState("done"); } }
+      catch (e) { if (!gone) { setWhy(e.message); setState("error"); } }
     }, 350);
-    return () => clearTimeout(h);
+    return () => { gone = true; clearTimeout(h); };
   }, [q]);
   if (song) return (
     <div className="song-row on">
@@ -725,7 +737,7 @@ export function SongPicker({ song, onChange }) {
     <div>
       <input className="input" type="search" placeholder="Search for a song or artist" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
       {state === "loading" && <div className="fr-loading" style={{ padding: "14px 0" }}><div className="spinner" /></div>}
-      {state === "error" && <div className="small bad" style={{ marginTop: 8 }}>Couldn't search songs. Check your connection.</div>}
+      {state === "error" && <div className="small bad" style={{ marginTop: 8 }}>Couldn't search songs.<div className="tiny muted" style={{ marginTop: 2 }}>Details: {why}</div></div>}
       {state === "done" && !res.length && <div className="small muted" style={{ marginTop: 8 }}>No songs found.</div>}
       <div className="song-list">
         {res.map((x) => (
@@ -736,7 +748,7 @@ export function SongPicker({ song, onChange }) {
           </div>
         ))}
       </div>
-      {res.length > 0 && <div className="tiny muted" style={{ marginTop: 6 }}>Song previews from Apple Music. Tap a song to add it.</div>}
+      {res.length > 0 && <div className="tiny muted" style={{ marginTop: 6 }}>Song previews from {src}. Tap a song to add it.</div>}
     </div>
   );
 }
