@@ -1,5 +1,6 @@
 import { GOALS, EQUIPMENT, EQUIP_PRESETS, STYLES, toDisp, fromDisp, round } from "./engine.js";
 import { Icon, Chips, Field, Seg } from "./ui.jsx";
+import { Logo } from "./logo.jsx";
 const { useState } = React;
 
 const DIETS = [["none", "No restrictions"], ["vegetarian", "Vegetarian"], ["vegan", "Vegan"], ["pescatarian", "Pescatarian"], ["halal", "Halal"], ["kosher", "Kosher"], ["dairyfree", "Dairy-free"], ["glutenfree", "Gluten-free"]];
@@ -81,7 +82,7 @@ export function Onboarding({ initial, onDone, onCancel, onRestore }) {
       <div className="scroll" style={{ paddingBottom: 120 }}>
         <div className="between" style={{ marginBottom: 18 }}>
           {step > 0 || editing ? <button className="iconbtn" onClick={() => (step > 0 ? setStep(step - 1) : onCancel())} aria-label="Back"><Icon n="left" /></button> : <div style={{ width: 40 }} />}
-          <div className="disp" style={{ fontWeight: 800, fontSize: 20, letterSpacing: ".06em" }}>FODDER</div>
+          <div className="row" style={{ gap: 8 }}><Logo size={28} /><div className="disp" style={{ fontWeight: 800, fontStyle: "italic", fontSize: 22, letterSpacing: ".02em" }}>FODDER</div></div>
           <div className="tiny muted" style={{ width: 40, textAlign: "right" }}>{step + 1}/{steps.length}</div>
         </div>
         <div className="steps" style={{ marginBottom: 22 }}>{steps.map((s, i) => <i key={s} className={i <= step ? "on" : ""} />)}</div>
