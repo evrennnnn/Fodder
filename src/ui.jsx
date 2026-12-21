@@ -26,6 +26,7 @@ const P = {
   sticker: "M15 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9zM15 21v-3.5a2.5 2.5 0 0 1 2.5-2.5H21M8.5 9.5h.01M15.5 9.5h.01M8.5 13.5c1.8 1.6 5.2 1.6 7 0",
   image: "M4 5h16v14H4zM4 16l4.5-4.5 4 4 3-3 4.5 4.5M15.5 9h.01",
   layout: "M4 4h16v16H4zM4 9.5h16M10 9.5V20",
+  type: "M5 7V4.5h14V7M12 4.5v15M9 19.5h6",
 };
 export function Icon({ n, s = 22, w = 1.8, style }) {
   return (

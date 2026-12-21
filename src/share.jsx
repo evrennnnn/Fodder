@@ -230,6 +230,18 @@ function tHero(ctx, W, H, d) {
     txt(ctx, b, x, y - 10 * u, { size: 22 * u, track: 0.2, color: TX2 });
     txt(ctx, a, x, y + 44 * u, { size: 38 * u, weight: 600, font: i ? FM : FD, max: (W - pad * 2) / 4 - 10 * u });
   });
+  // top lifts underneath
+  const top = d.exercises.slice(0, post ? 2 : 4);
+  if (top.length) {
+    y += (post ? 130 : 170) * u;
+    txt(ctx, "TOP LIFTS", pad, y, { size: 22 * u, track: 0.2, color: LIGHT });
+    top.forEach((e, i) => {
+      const yy = y + (64 + i * 68) * u;
+      txt(ctx, e.name, pad, yy, { size: 34 * u, weight: 500, max: W * 0.5 });
+      if (e.pr) { ctx.fillStyle = PURPLE; rr(ctx, W - pad - 370 * u, yy - 28 * u, 66 * u, 36 * u, 10 * u); ctx.fill(); txt(ctx, "PR", W - pad - 337 * u, yy - 2 * u, { size: 20 * u, weight: 700, color: INK, align: "center", track: 0.1 }); }
+      txt(ctx, e.top, W - pad, yy, { size: 32 * u, weight: 500, font: FM, color: TX2, align: "right" });
+    });
+  }
   txt(ctx, dateLine(d.date), pad, H - (post ? 70 : 150) * u, { size: 24 * u, track: 0.2, color: TX2 });
 }
 
@@ -313,12 +325,44 @@ export const STICKERS = [
   { id: "logo", label: "Fodder", w: 200, h: 200, draw(ctx) { logo(ctx, -100, -100, 200); } },
 ];
 
+// ------------------------------------------------------------------ text boxes
+export const TEXT_FONTS = [
+  ["clean", "Clean", "700", FD, false],
+  ["bold", "Bold", "800", "'Avenir Next Condensed', 'Arial Narrow', Impact, sans-serif", true],
+  ["mono", "Mono", "600", FM, false],
+  ["serif", "Serif", "italic 600", "'New York', ui-serif, Georgia, 'Times New Roman', serif", false],
+  ["script", "Script", "400", "'Snell Roundhand', 'Brush Script MT', 'Segoe Script', cursive", false],
+];
+export const TEXT_COLORS = ["#FFFFFF", "#C4A8FF", "#9B72FF", "#0E0A18", "#FFD6F2", "#9FE7FF", "#EDCB7E"];
+const TSIZE = 96, measureCtx = (() => { let c; return () => (c || (c = document.createElement("canvas").getContext("2d"))); })();
+const fontOf = (k) => TEXT_FONTS.find((f) => f[0] === k) || TEXT_FONTS[0];
+const isDark = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 128; };
+function textDef(it) {
+  const [, , weight, family, upper] = fontOf(it.font);
+  const lines = String(it.text || " ").split("\n").map((l) => (upper ? l.toUpperCase() : l));
+  const ctx = measureCtx(); ctx.font = `${weight} ${TSIZE}px ${family}`;
+  const lh = TSIZE * 1.15, tw = Math.max(40, ...lines.map((l) => ctx.measureText(l).width));
+  const px = it.box ? 40 : 8, py = it.box ? 22 : 4;
+  const w = tw + px * 2, h = lines.length * lh + py * 2;
+  return {
+    w, h, draw(ctx) {
+      if (it.box) { rr(ctx, -w / 2, -h / 2, w, h, 26); ctx.fillStyle = it.color; ctx.fill(); }
+      ctx.font = `${weight} ${TSIZE}px ${family}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = it.box ? (isDark(it.color) ? "#FFFFFF" : INK) : it.color;
+      if (!it.box) { ctx.shadowColor = isDark(it.color) ? "rgba(255,255,255,.25)" : "rgba(0,0,0,.45)"; ctx.shadowBlur = 18; }
+      lines.forEach((l, i) => ctx.fillText(l, 0, -h / 2 + py + lh * (i + 0.5) + TSIZE * 0.04));
+      ctx.shadowBlur = 0;
+    },
+  };
+}
+const defOf = (s) => (s.id === "text" ? textDef(s) : STICKERS.find((x) => x.id === s.id));
+
 // ------------------------------------------------------------------ render
 function render(ctx, W, H, cfg, d, photo, selected) {
   drawBg(ctx, W, H, cfg.bg, photo);
   TEMPLATES.find((t) => t[0] === cfg.tpl)[2](ctx, W, H, d);
   cfg.stickers.forEach((s, i) => {
-    const def = STICKERS.find((x) => x.id === s.id); if (!def) return;
+    const def = defOf(s); if (!def) return;
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.r); ctx.scale(s.s, s.s);
     def.draw(ctx, d);
     if (i === selected) { ctx.setLineDash([16 / s.s, 12 / s.s]); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 4 / s.s; ctx.strokeRect(-def.w / 2 - 14 / s.s, -def.h / 2 - 14 / s.s, def.w + 28 / s.s, def.h + 28 / s.s); }
@@ -327,7 +371,7 @@ function render(ctx, W, H, cfg, d, photo, selected) {
 }
 function hit(cfg, x, y) {
   for (let i = cfg.stickers.length - 1; i >= 0; i--) {
-    const s = cfg.stickers[i], def = STICKERS.find((d) => d.id === s.id); if (!def) continue;
+    const s = cfg.stickers[i], def = defOf(s); if (!def) continue;
     const dx = x - s.x, dy = y - s.y, c = Math.cos(-s.r), sn = Math.sin(-s.r);
     const lx = (dx * c - dy * sn) / s.s, ly = (dx * sn + dy * c) / s.s;
     if (Math.abs(lx) <= def.w / 2 + 20 && Math.abs(ly) <= def.h / 2 + 20) return i;
@@ -352,9 +396,11 @@ const BGS = [["dark", "Purple"], ["black", "Black"], ["photo", "Photo"], ["clear
 export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
   const w = state.workouts.find((x) => x.id === wid);
   const d = useMemo(() => (w ? shareData(state, r, w) : null), [w, state, r]);
-  const [cfg, setCfg] = useState(() => ({ fmt: "story", tpl: "stats", bg: "dark", stickers: [] }));
+  const [cfg, setCfg] = useState(() => ({ fmt: "story", tpl: "hero", bg: "dark", stickers: [] }));
   const [sel, setSel] = useState(-1);
-  const [panel, setPanel] = useState(null); // "stickers" | "bg" | "preset"
+  const [panel, setPanel] = useState(null); // "preset" | "stickers" | "text" | "bg"
+  const [tDraft, setTDraft] = useState({ text: "", font: "clean", color: "#FFFFFF", box: false });
+  const [tEdit, setTEdit] = useState(-1); // index of the text box being edited, or -1 for a new one
   const [fmtOpen, setFmtOpen] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -363,7 +409,6 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
   const [, , W, H] = FORMATS.find((f) => f[0] === cfg.fmt);
 
   // first PR sticker is added for you when there's a PR
-  useEffect(() => { if (d && d.prs.length) setCfg((c) => ({ ...c, stickers: [{ id: "pr", x: 1080 * 0.78, y: 1920 * 0.2, s: 0.9, r: 0.18 }] })); }, []);
   useEffect(() => {
     let ok = true;
     Promise.all([document.fonts?.load(`600 40px Geist`), document.fonts?.load(`500 40px 'Geist Mono'`), document.fonts?.load(`800 40px Geist`)].filter(Boolean)).catch(() => {}).then(() => ok && setFontsReady(true));
@@ -418,6 +463,15 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
     setCfg((c) => ({ ...c, stickers: [...c.stickers, { id, x: W * fx, y: H * fy, s: 0.85, r: ((n % 3) - 1) * 0.08 }] }));
     setSel(n);
   };
+  const placeText = () => {
+    const t = tDraft.text.trim(); if (!t) return;
+    if (tEdit >= 0) { setCfg((c) => ({ ...c, stickers: c.stickers.map((x, i) => (i === tEdit ? { ...x, ...tDraft, text: t } : x)) })); }
+    else { const n = cfg.stickers.length; setCfg((c) => ({ ...c, stickers: [...c.stickers, { id: "text", ...tDraft, text: t, x: W / 2, y: H * 0.18, s: 0.8, r: 0 }] })); setSel(n); }
+    setPanel(null); setTEdit(-1); setTDraft((x) => ({ ...x, text: "" }));
+  };
+  // live-update the box while editing an existing one
+  const setT = (patch) => { setTDraft((x) => { const nx = { ...x, ...patch }; if (tEdit >= 0 && nx.text.trim()) setCfg((c) => ({ ...c, stickers: c.stickers.map((y, i) => (i === tEdit ? { ...y, ...nx } : y)) })); return nx; }); };
+  const editText = () => { const it = cfg.stickers[sel]; setTDraft({ text: it.text, font: it.font, color: it.color, box: !!it.box }); setTEdit(sel); setPanel("text"); setSel(-1); };
   const mod = (fn) => setCfg((c) => ({ ...c, stickers: c.stickers.map((s, i) => (i === sel ? fn(s) : s)) }));
   const remove = () => { setCfg((c) => ({ ...c, stickers: c.stickers.filter((_, i) => i !== sel) })); setSel(-1); };
 
@@ -452,7 +506,7 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
 
   if (!w || !d) return null;
   const selDef = sel >= 0 && !panel ? cfg.stickers[sel] : null;
-  const toggle = (p) => { setPanel((cur) => (cur === p ? null : p)); setFmtOpen(false); setSel(-1); };
+  const toggle = (p) => { setPanel((cur) => (cur === p ? null : p)); setFmtOpen(false); setSel(-1); if (p === "text") { setTEdit(-1); setTDraft((x) => ({ ...x, text: "" })); } };
   return (
     <div className="overlay share">
       <div className="share-top">
@@ -494,6 +548,28 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
                 <div className="tiny muted share-hint">Tap to add. Drag to move, pinch to resize or rotate.</div>
               </>
             )}
+            {panel === "text" && (
+              <>
+                <div className="share-drawer-h">{tEdit >= 0 ? "Edit text" : "Text"}</div>
+                <textarea className="input share-ta" rows={3} maxLength={80} placeholder="Type something" value={tDraft.text} onChange={(e) => setT({ text: e.target.value })} />
+                <div className="share-sub">Font</div>
+                <div className="share-fonts">
+                  {TEXT_FONTS.map(([k, l, wt, fam, up]) => (
+                    <button key={k} className={"share-font" + (tDraft.font === k ? " on" : "")} onClick={() => setT({ font: k })} style={{ fontFamily: fam, fontWeight: wt.replace("italic ", ""), fontStyle: wt.includes("italic") ? "italic" : "normal", textTransform: up ? "uppercase" : "none" }}>{l}</button>
+                  ))}
+                </div>
+                <div className="share-sub">Colour</div>
+                <div className="share-colors">
+                  {TEXT_COLORS.map((c) => <button key={c} className={"share-color" + (tDraft.color === c ? " on" : "")} style={{ background: c }} onClick={() => setT({ color: c })} aria-label={`Colour ${c}`} />)}
+                </div>
+                <div className="share-sub">Style</div>
+                <div className="share-fonts two">
+                  <button className={"share-font" + (!tDraft.box ? " on" : "")} onClick={() => setT({ box: false })}>Plain</button>
+                  <button className={"share-font" + (tDraft.box ? " on" : "")} onClick={() => setT({ box: true })}>Box</button>
+                </div>
+                <button className="btn primary sm block" disabled={!tDraft.text.trim()} onClick={placeText}>{tEdit >= 0 ? "Done" : "Add text"}</button>
+              </>
+            )}
             {panel === "bg" && (
               <>
                 <div className="share-drawer-h">Background</div>
@@ -520,7 +596,7 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
         </div>
 
         <div className="share-rail">
-          {[["stickers", "Stickers", "sticker"], ["bg", "Background", "image"], ["preset", "Preset", "layout"]].map(([k, l, ic]) => (
+          {[["preset", "Preset", "layout"], ["stickers", "Stickers", "sticker"], ["text", "Text", "type"], ["bg", "Background", "image"]].map(([k, l, ic]) => (
             <button key={k} className={"share-rail-btn" + (panel === k ? " on" : "")} onClick={() => toggle(k)} aria-expanded={panel === k}>
               <span className="share-rail-ic"><Icon n={ic} s={22} /></span>{l}
             </button>
@@ -528,13 +604,14 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
         </div>
       </div>
 
-      <div className={"share-tools" + (selDef ? " show" : "")}>
+      {selDef && <div className="share-tools show">
+        {selDef?.id === "text" && <button className="btn ghost sm" onClick={editText}><Icon n="edit" s={15} /> Edit</button>}
         <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, s: Math.max(0.25, s.s / 1.2) }))} aria-label="Smaller">−</button>
         <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, s: Math.min(4, s.s * 1.2) }))} aria-label="Bigger">+</button>
         <button className="btn ghost sm" onClick={() => mod((s) => ({ ...s, r: s.r + Math.PI / 12 }))}>Rotate</button>
         <button className="btn ghost sm" onClick={remove}><Icon n="trash" s={15} /> Remove</button>
         <button className="btn subtle sm" onClick={() => setSel(-1)}>Done</button>
-      </div>
+      </div>}
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickPhoto} />
     </div>
   );

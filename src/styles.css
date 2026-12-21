@@ -267,7 +267,7 @@ button.setno { height: 42px; }
 .share-top { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(env(safe-area-inset-top) + 10px) 14px 8px; }
 .share-fmt { position: relative; }
 .share-fmt-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 600; font-size: 14.5px; color: var(--tx); }
-.share-fmt-menu { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); width: 260px; padding: 6px; border-radius: 16px; background: var(--card2); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0,0,0,.6); animation: slideUp .18s; }
+.share-fmt-menu { position: absolute; top: 44px; left: calc(50% - 130px); width: 260px; padding: 6px; border-radius: 16px; background: var(--card2); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0,0,0,.6); animation: slideUp .18s; }
 .share-fmt-menu button { display: flex; width: 100%; align-items: center; gap: 12px; padding: 10px; border-radius: 11px; text-align: left; color: var(--tx); }
 .share-fmt-menu button.on { background: var(--pdim); }
 .share-fmt-menu b { display: block; font-size: 14.5px; font-weight: 600; }
@@ -307,3 +307,13 @@ button.setno { height: 42px; }
 .share-tools { display: flex; gap: 6px; padding: 0 14px; justify-content: center; flex-wrap: wrap; max-height: 0; overflow: hidden; opacity: 0; transition: max-height .2s, opacity .2s, padding .2s; }
 .share-tools.show { max-height: 60px; opacity: 1; padding: 8px 14px calc(env(safe-area-inset-bottom) + 8px); }
 .overlay.share { padding-bottom: env(safe-area-inset-bottom); }
+
+.share-ta { width: 100%; box-sizing: border-box; min-height: 74px; resize: none; font-size: 16px; padding: 10px; }
+.share-sub { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--tx3); margin-top: 2px; }
+.share-fonts { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.share-fonts.two { grid-template-columns: 1fr 1fr; }
+.share-font { height: 38px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); color: var(--tx2); font-size: 16px; }
+.share-font.on { border-color: var(--p); background: var(--pdim); color: var(--tx); }
+.share-colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.share-color { aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255,255,255,.18); }
+.share-color.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--p); }
