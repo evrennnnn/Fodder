@@ -1,4 +1,4 @@
-import { dayKey, addDays, parseDay, dayTotals, FOODS, uid } from "./engine.js";
+import { unitPrefs, waterText, waterOut, waterStep, dayKey, addDays, parseDay, dayTotals, FOODS, uid } from "./engine.js";
 import { Icon, Ring, Bar, Sheet, Field, Seg } from "./ui.jsx";
 const { useState } = React;
 
@@ -9,6 +9,7 @@ export function Nutrition({ state, r, actions }) {
   const [add, setAdd] = useState(null);
   const [why, setWhy] = useState(false);
   const t = r.targets;
+  const U = unitPrefs(state.profile);
   const day = state.nutrition[date] || { meals: [], water: 0 };
   const tot = dayTotals(day);
   const isToday = date === dayKey();
@@ -45,11 +46,11 @@ export function Nutrition({ state, r, actions }) {
             </div>
           </div>
           <div className="card tight between" style={{ marginTop: 10 }}>
-            <div className="row"><Icon n="drop" s={22} style={{ color: "var(--p2)" }} /><div><div className="h3 num">{(day.water / 1000).toFixed(2)} / {(t.water / 1000).toFixed(1)} L</div><div className="tiny muted">Water</div></div></div>
+            <div className="row"><Icon n="drop" s={22} style={{ color: "var(--p2)" }} /><div><div className="h3 num">{U.vol === "floz" ? `${waterOut(day.water, U)} / ${waterText(t.water, U)}` : `${(day.water / 1000).toFixed(2)} / ${waterText(t.water, U, 1)}`}</div><div className="tiny muted">Water</div></div></div>
             <div className="row" style={{ gap: 6 }}>
-              <button className="btn ghost sm" disabled={!day.water} onClick={() => actions.water(date, -250)} aria-label="Remove 250 ml">−</button>
-              <button className="btn ghost sm" onClick={() => actions.water(date, 250)}>+250 ml</button>
-              <button className="btn ghost sm" onClick={() => actions.water(date, 500)}>+500</button>
+              <button className="btn ghost sm" disabled={!day.water} onClick={() => actions.water(date, -Math.min(day.water, waterStep(U)))} aria-label={`Remove ${U.vol === "floz" ? "8 fl oz" : "250 ml"}`}>−</button>
+              <button className="btn ghost sm" onClick={() => actions.water(date, waterStep(U))}>{U.vol === "floz" ? "+8 fl oz" : "+250 ml"}</button>
+              <button className="btn ghost sm" onClick={() => actions.water(date, waterStep(U) * 2)}>{U.vol === "floz" ? "+16" : "+500"}</button>
             </div>
           </div>
           <div className="section">

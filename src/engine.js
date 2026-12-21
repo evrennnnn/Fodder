@@ -27,8 +27,49 @@ export const KG_PER_LB = 0.45359237;
 export const toDisp = (kg, units) => (kg == null || kg === "" ? "" : units === "lb" ? round(kg / KG_PER_LB, 0.5) : round(kg, 0.25));
 export const fromDisp = (v, units) => { const n = parseFloat(v); if (!isFinite(n)) return null; return units === "lb" ? n * KG_PER_LB : n; };
 export const e1rm = (w, r) => (r <= 0 ? 0 : r === 1 ? w : w * (1 + Math.min(r, 15) / 30));
-// convert "NN kg" mentions inside engine-generated text to the user's unit
-export const unitText = (text, units) => (units === "lb" ? String(text).replace(/(\d+(?:\.\d+)?) kg/g, (m, n) => `${toDisp(+n, "lb")} lb`) : text);
+// ---- unit preferences. Data is always stored metric; these only change what's shown and typed.
+export const KM_PER_MI = 1.609344, ML_PER_FLOZ = 29.5735, CM_PER_IN = 2.54;
+export const UNIT_OPTS = {
+  w: [["kg", "kg"], ["lb", "lb"]],
+  h: [["cm", "cm"], ["ftin", "ft / in"]],
+  len: [["cm", "cm"], ["in", "in"]],
+  dist: [["km", "km"], ["mi", "miles"]],
+  vol: [["ml", "ml / L"], ["floz", "fl oz"]],
+};
+export const METRIC = { units: "kg", heightUnit: "cm", lenUnit: "cm", distUnit: "km", volUnit: "ml" };
+export const IMPERIAL = { units: "lb", heightUnit: "ftin", lenUnit: "in", distUnit: "mi", volUnit: "floz" };
+// Accepts a profile or a bare weight unit string ("kg" | "lb").
+export function unitPrefs(p) {
+  if (typeof p === "string" || p == null) p = { units: p || "kg" };
+  if (p.w && p.dist) return p; // already prefs
+  const imp = p.units === "lb";
+  return { w: p.units || "kg", h: p.heightUnit || (imp ? "ftin" : "cm"), len: p.lenUnit || (imp ? "in" : "cm"), dist: p.distUnit || (imp ? "mi" : "km"), vol: p.volUnit || (imp ? "floz" : "ml") };
+}
+export const distOut = (km, U) => (km == null ? "" : U.dist === "mi" ? round(km / KM_PER_MI, 0.01) : round(km, 0.01));
+export const distIn = (v, U) => { const n = parseFloat(v); if (!isFinite(n)) return null; return U.dist === "mi" ? n * KM_PER_MI : n; };
+export const speedText = (km, min, U) => `${((U.dist === "mi" ? km / KM_PER_MI : km) / (min / 60)).toFixed(1)} ${U.dist === "mi" ? "mph" : "km/h"}`;
+export const lenOut = (cm, U) => (cm == null ? "" : U.len === "in" ? round(cm / CM_PER_IN, 0.1) : round(cm, 0.1));
+export const lenIn = (v, U) => { const n = parseFloat(v); if (!isFinite(n)) return null; return U.len === "in" ? n * CM_PER_IN : n; };
+export function heightText(cm, U) {
+  if (!cm) return "";
+  if (U.h !== "ftin") return `${Math.round(cm)} cm`;
+  let tin = Math.round(cm / CM_PER_IN); return `${Math.floor(tin / 12)}′${tin % 12}″`;
+}
+export function waterText(ml, U, digits = 2) {
+  if (U.vol === "floz") return `${Math.round(ml / ML_PER_FLOZ)} fl oz`;
+  return `${(ml / 1000).toFixed(digits)} L`;
+}
+export const waterStep = (U) => (U.vol === "floz" ? 8 * ML_PER_FLOZ : 250); // one glass
+export const waterIn = (v, U) => { const n = parseFloat(v); if (!isFinite(n)) return null; return U.vol === "floz" ? n * ML_PER_FLOZ : n; };
+export const waterOut = (ml, U) => (ml == null || ml === "" ? "" : U.vol === "floz" ? Math.round(ml / ML_PER_FLOZ) : Math.round(ml));
+// convert "NN kg", "NN km" and "NN km/h" mentions inside engine-generated text to the user's units
+export const unitText = (text, units) => {
+  const U = unitPrefs(units);
+  let t = String(text);
+  if (U.w === "lb") t = t.replace(/(\d+(?:\.\d+)?) kg(?!\/)/g, (m, n) => `${toDisp(+n, "lb")} lb`);
+  if (U.dist === "mi") t = t.replace(/(\d+(?:\.\d+)?) km\/h/g, (m, n) => `${(+n / KM_PER_MI).toFixed(1)} mph`).replace(/(\d+(?:\.\d+)?) km\b/g, (m, n) => `${round(+n / KM_PER_MI, 0.1)} mi`);
+  return t;
+};
 
 // ---------------------------------------------------------------- goals
 export const GOALS = {

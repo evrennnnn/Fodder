@@ -1,4 +1,4 @@
-import { AB, GOALS, ATTRS, tierOf, nextTier, dayKey, addDays, weekStart, workoutStats, computePRs, streak, toDisp, focusAttribute, ATTR_TIPS, achievements, dayTotals, parseDay } from "./engine.js";
+import { unitText, AB, GOALS, ATTRS, tierOf, nextTier, dayKey, addDays, weekStart, workoutStats, computePRs, streak, toDisp, focusAttribute, ATTR_TIPS, achievements, dayTotals, parseDay } from "./engine.js";
 import { Icon, PlayerCard, Sheet, Bar, BarChart, LineChart, Overlay, useCountUp, Chips, Field } from "./ui.jsx";
 const { useState } = React;
 
@@ -232,7 +232,7 @@ export function PlayerPage({ state, r, lvl, onBack }) {
                   </button>
                   {open === a.k && (
                     <div className="notice" style={{ margin: "0 0 12px" }}>
-                      {x.lines.map((l, i) => <div key={i} style={{ marginBottom: 4 }}>{l}</div>)}
+                      {x.lines.map((l, i) => <div key={i} style={{ marginBottom: 4 }}>{unitText(l, state.profile)}</div>)}
                       <div style={{ marginTop: 6, color: "var(--p2)" }}>To improve: {ATTR_TIPS[a.k]}</div>
                     </div>
                   )}

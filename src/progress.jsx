@@ -1,4 +1,4 @@
-import { ATTRS, weekStart, addDays, dayKey, parseDay, workoutStats, exerciseHistory, computePRs, toDisp, fromDisp, uid, dayTotals, round } from "./engine.js";
+import { ATTRS, weekStart, addDays, dayKey, parseDay, workoutStats, exerciseHistory, computePRs, toDisp, fromDisp, uid, dayTotals, round, unitPrefs, lenOut, lenIn } from "./engine.js";
 import { Icon, Seg, LineChart, BarChart, Field, Sheet, Chips } from "./ui.jsx";
 const { useState, useMemo } = React;
 
@@ -133,12 +133,12 @@ function Lifts({ state }) {
 }
 
 function Body({ state, actions }) {
-  const u = state.profile.units;
+  const u = state.profile.units, U = unitPrefs(state.profile);
   const [m, setM] = useState("waist");
   const body = [...state.body].sort((a, b) => (a.date < b.date ? -1 : 1));
   const weights = body.filter((b) => b.weightKg).map((b) => ({ x: b.date, y: toDisp(b.weightKg, u) }));
-  const ms = body.filter((b) => b[m]).map((b) => ({ x: b.date, y: u === "lb" ? round(b[m] / 2.54, 0.1) : b[m] }));
-  const lenU = u === "lb" ? "in" : "cm";
+  const ms = body.filter((b) => b[m]).map((b) => ({ x: b.date, y: lenOut(b[m], U) }));
+  const lenU = U.len;
   return (
     <div className="stack" style={{ gap: 12 }}>
       <button className="btn primary block" onClick={actions.openBody}><Icon n="plus" s={18} /> Add weigh-in or measurements</button>
@@ -154,7 +154,7 @@ function Body({ state, actions }) {
       {body.length > 0 && (
         <div className="card tight"><div className="list">{[...body].reverse().slice(0, 20).map((b) => (
           <div className="li" key={b.id}>
-            <div style={{ flex: 1 }}><div className="h3">{fmtD(parseDay(b.date))}</div><div className="tiny muted">{[b.weightKg && `${toDisp(b.weightKg, u)} ${u}`, ...MEAS.filter(([k]) => b[k]).map(([k, l]) => `${l} ${u === "lb" ? round(b[k] / 2.54, 0.1) : b[k]} ${lenU}`)].filter(Boolean).join(" · ")}</div></div>
+            <div style={{ flex: 1 }}><div className="h3">{fmtD(parseDay(b.date))}</div><div className="tiny muted">{[b.weightKg && `${toDisp(b.weightKg, u)} ${u}`, ...MEAS.filter(([k]) => b[k]).map(([k, l]) => `${l} ${lenOut(b[k], U)} ${lenU}`)].filter(Boolean).join(" · ")}</div></div>
             <button className="iconbtn sm" onClick={() => actions.deleteBody(b.id)} aria-label="Delete entry"><Icon n="trash" s={16} /></button>
           </div>
         ))}</div></div>
@@ -163,14 +163,14 @@ function Body({ state, actions }) {
   );
 }
 
-export function BodySheet({ units, onSave, onClose }) {
-  const lenU = units === "lb" ? "in" : "cm";
+export function BodySheet({ units: U, onSave, onClose }) {
+  const units = U.w, lenU = U.len;
   const [f, setF] = useState({ date: dayKey(), w: "", waist: "", chest: "", arm: "", hips: "", thigh: "" });
   const [err, setErr] = useState("");
   const save = () => {
     const out = { id: uid(), date: f.date };
     if (f.w !== "") { const w = fromDisp(f.w, units); if (!(w >= 30 && w <= 300)) return setErr("Weight looks off."); out.weightKg = w; }
-    for (const [k] of MEAS) if (f[k] !== "") { const v = parseFloat(f[k]) * (units === "lb" ? 2.54 : 1); if (!(v >= 10 && v <= 250)) return setErr(`${k} looks off.`); out[k] = round(v, 0.1); }
+    for (const [k] of MEAS) if (f[k] !== "") { const v = lenIn(f[k], U); if (!(v >= 10 && v <= 250)) return setErr(`${k} looks off.`); out[k] = round(v, 0.1); }
     if (Object.keys(out).length <= 2) return setErr("Enter at least one value.");
     if (f.date > dayKey()) return setErr("Date can't be in the future.");
     onSave(out);

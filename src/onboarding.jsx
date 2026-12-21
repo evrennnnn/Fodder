@@ -1,4 +1,4 @@
-import { GOALS, EQUIPMENT, EQUIP_PRESETS, STYLES, toDisp, fromDisp, round } from "./engine.js";
+import { GOALS, EQUIPMENT, EQUIP_PRESETS, STYLES, toDisp, fromDisp, round, unitPrefs, METRIC, IMPERIAL } from "./engine.js";
 import { Icon, Chips, Field, Seg } from "./ui.jsx";
 import { Logo } from "./logo.jsx";
 const { useState } = React;
@@ -37,10 +37,10 @@ export function Onboarding({ initial, onDone, onCancel, onRestore }) {
   const [step, setStep] = useState(0);
   const [errs, setErrs] = useState({});
   const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
-  const u = p.units;
+  const u = p.units, hu = unitPrefs(p).h;
   const [disp, setDisp] = useState(() => ({
     w: p.weightKg ? toDisp(p.weightKg, u) : "", tw: p.targetWeightKg ? toDisp(p.targetWeightKg, u) : "",
-    cm: p.heightCm || "", ft: p.heightCm ? Math.floor(p.heightCm / 30.48) : "", inch: p.heightCm ? Math.round((p.heightCm / 2.54) % 12) : "",
+    cm: p.heightCm || "", ft: p.heightCm ? Math.floor(Math.round(p.heightCm / 2.54) / 12) : "", inch: p.heightCm ? Math.round(p.heightCm / 2.54) % 12 : "",
     lifts: Object.fromEntries(["bench", "squat", "deadlift"].map((k) => [k, { w: p.lifts?.[k]?.w ? toDisp(p.lifts[k].w, u) : "", r: p.lifts?.[k]?.r || "" }])),
   }));
   const steps = ["You", "Goal", "Training", "Setup", "Lifestyle"];
@@ -51,7 +51,7 @@ export function Onboarding({ initial, onDone, onCancel, onRestore }) {
       if (!p.name.trim()) e.name = "Add a name for your card.";
       const age = +p.age; if (!(age >= 13 && age <= 100)) e.age = "Enter an age between 13 and 100.";
       const w = fromDisp(disp.w, u); if (!(w >= 30 && w <= 300)) e.w = "Enter your current weight.";
-      const h = u === "lb" ? ((+disp.ft || 0) * 12 + (+disp.inch || 0)) * 2.54 : +disp.cm; if (!(h >= 120 && h <= 230)) e.h = "Enter your height.";
+      const h = hu === "ftin" ? ((+disp.ft || 0) * 12 + (+disp.inch || 0)) * 2.54 : +disp.cm; if (!(h >= 120 && h <= 230)) e.h = "Enter your height.";
       if (disp.tw !== "" && disp.tw != null) { const tw = fromDisp(disp.tw, u); if (!(tw >= 30 && tw <= 300)) e.tw = "Target weight looks off."; }
     }
     if (step === 1 && !p.goal) e.goal = "Pick your main goal.";
@@ -66,7 +66,7 @@ export function Onboarding({ initial, onDone, onCancel, onRestore }) {
   };
 
   const finish = () => {
-    const heightCm = u === "lb" ? round(((+disp.ft || 0) * 12 + (+disp.inch || 0)) * 2.54, 0.5) : +disp.cm;
+    const heightCm = hu === "ftin" ? round(((+disp.ft || 0) * 12 + (+disp.inch || 0)) * 2.54, 0.5) : +disp.cm;
     const lifts = {};
     for (const k of ["bench", "squat", "deadlift"]) { const w = fromDisp(disp.lifts[k].w, u), r = parseInt(disp.lifts[k].r); if (w > 0 && r > 0 && r <= 20) lifts[k] = { w, r }; }
     onDone({
@@ -102,7 +102,13 @@ export function Onboarding({ initial, onDone, onCancel, onRestore }) {
                 {p.photo && <button className="btn subtle" style={{ paddingLeft: 0 }} onClick={() => set("photo", null)}>Use silhouette instead</button>}
               </div>
             </div>
-            <Field label="Units"><Seg value={u} onChange={(v) => { setDisp((d) => ({ ...d, w: d.w ? toDisp(fromDisp(d.w, u), v) : "", tw: d.tw ? toDisp(fromDisp(d.tw, u), v) : "" })); set("units", v); }} options={[["kg", "kg / cm"], ["lb", "lb / ft"]]} /></Field>
+            <Field label="Units" hint="You can set each unit separately later in Settings."><Seg value={u} onChange={(v) => {
+              const hcm = hu === "ftin" ? ((+disp.ft || 0) * 12 + (+disp.inch || 0)) * 2.54 : +disp.cm;
+              setDisp((d) => ({ ...d, w: d.w ? toDisp(fromDisp(d.w, u), v) : "", tw: d.tw ? toDisp(fromDisp(d.tw, u), v) : "",
+                cm: hcm > 0 ? Math.round(hcm) : "", ft: hcm > 0 ? Math.floor(Math.round(hcm / 2.54) / 12) : "", inch: hcm > 0 ? Math.round(hcm / 2.54) % 12 : "",
+                lifts: Object.fromEntries(Object.entries(d.lifts).map(([k, x]) => [k, { ...x, w: x.w ? toDisp(fromDisp(x.w, u), v) : "" }])) }));
+              setP((x) => ({ ...x, ...(v === "lb" ? IMPERIAL : METRIC) }));
+            }} options={[["kg", "Metric (kg, cm)"], ["lb", "Imperial (lb, ft)"]]} /></Field>
             <div className="grid2">
               <Field label="Age" error={errs.age}><input id="ob-age" className={"input" + (errs.age ? " err" : "")} inputMode="numeric" value={p.age} onChange={(e) => set("age", e.target.value.replace(/\D/g, ""))} /></Field>
               <Field label="Sex (for estimates)">
@@ -111,7 +117,7 @@ export function Onboarding({ initial, onDone, onCancel, onRestore }) {
                 </select>
               </Field>
             </div>
-            {u === "kg" ? (
+            {hu === "cm" ? (
               <Field label="Height (cm)" error={errs.h}><input id="ob-h" className={"input" + (errs.h ? " err" : "")} inputMode="decimal" value={disp.cm} onChange={(e) => setDisp({ ...disp, cm: e.target.value })} /></Field>
             ) : (
               <Field label="Height" error={errs.h}>

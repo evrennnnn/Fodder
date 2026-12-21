@@ -1,4 +1,4 @@
-import { STYLES, EQUIP_PRESETS, unitText, LIB, libByName, SPLITS, MUSCLES, EQUIPMENT, generateProgram, prescribe, alternativesFor, suggestion, exerciseHistory, workoutStats, computePRs, toDisp, fromDisp, uid, dayKey, e1rm, round, GOALS, parseDay } from "./engine.js";
+import { unitPrefs, distOut, distIn, speedText, STYLES, EQUIP_PRESETS, unitText, LIB, libByName, SPLITS, MUSCLES, EQUIPMENT, generateProgram, prescribe, alternativesFor, suggestion, exerciseHistory, workoutStats, computePRs, toDisp, fromDisp, uid, dayKey, e1rm, round, GOALS, parseDay } from "./engine.js";
 import { Icon, Sheet, Chips, Field, Seg, Overlay, useInterval } from "./ui.jsx";
 const { useState, useMemo, useEffect, useRef } = React;
 
@@ -148,7 +148,7 @@ function History({ state, actions }) {
           {cardio.map((c) => (
             <div key={c.id} className="li">
               <Icon n="run" s={18} style={{ color: "var(--p2)" }} />
-              <div style={{ flex: 1 }}><div className="h3" style={{ textTransform: "capitalize" }}>{c.type}</div><div className="tiny muted">{fmtDate(parseDay(c.date))} · {c.minutes} min{c.km ? ` · ${c.km} km · ${(c.km / (c.minutes / 60)).toFixed(1)} km/h` : ""}</div></div>
+              <div style={{ flex: 1 }}><div className="h3" style={{ textTransform: "capitalize" }}>{c.type}</div><div className="tiny muted">{fmtDate(parseDay(c.date))} · {c.minutes} min{c.km ? ` · ${distOut(c.km, unitPrefs(state.profile))} ${unitPrefs(state.profile).dist} · ${speedText(c.km, c.minutes, unitPrefs(state.profile))}` : ""}</div></div>
               <button className="iconbtn sm" aria-label="Delete cardio entry" onClick={() => actions.deleteCardio(c.id)}><Icon n="trash" s={16} /></button>
             </div>
           ))}
@@ -664,16 +664,16 @@ export function WorkoutDetail({ state, id, actions, onBack }) {
   );
 }
 
-export function CardioSheet({ onSave, onClose }) {
+export function CardioSheet({ units: U, onSave, onClose }) {
   const [c, setC] = useState({ type: "run", date: dayKey(), minutes: "", km: "" });
   const [err, setErr] = useState("");
   const save = () => {
-    const m = parseFloat(c.minutes), km = c.km === "" ? null : parseFloat(c.km);
+    const m = parseFloat(c.minutes), km = c.km === "" ? null : distIn(c.km, U);
     if (!(m >= 1 && m <= 600)) return setErr("Enter a duration between 1 and 600 minutes.");
     if (km != null && !(km > 0 && km <= 400)) return setErr("Distance looks off.");
-    if (km != null) { const sp = km / (m / 60); const lim = { run: 25, walk: 9, cycle: 60, row: 25, swim: 7, other: 80 }[c.type]; if (sp > lim) return setErr(`That's ${sp.toFixed(1)} km/h, which is too fast for ${c.type}. Check distance and time.`); }
+    if (km != null) { const sp = km / (m / 60); const lim = { run: 25, walk: 9, cycle: 60, row: 25, swim: 7, other: 80 }[c.type]; if (sp > lim) return setErr(`That's ${speedText(km, m, U)}, which is too fast for ${c.type}. Check distance and time.`); }
     if (c.date > dayKey()) return setErr("Date can't be in the future.");
-    onSave({ id: uid(), type: c.type, date: c.date, minutes: m, km });
+    onSave({ id: uid(), type: c.type, date: c.date, minutes: m, km: km == null ? null : round(km, 0.01) });
   };
   return (
     <Sheet title="Log cardio" onClose={onClose} action={{ label: "Save", onClick: save }}>
@@ -681,7 +681,7 @@ export function CardioSheet({ onSave, onClose }) {
         <Field label="Type"><Chips value={c.type} onChange={(v) => setC({ ...c, type: v })} options={[["run", "Run"], ["cycle", "Ride"], ["row", "Row"], ["swim", "Swim"], ["walk", "Walk"], ["other", "Other"]]} /></Field>
         <div className="grid2">
           <Field label="Minutes"><input id="c-min" className="input" inputMode="decimal" value={c.minutes} onChange={(e) => setC({ ...c, minutes: e.target.value })} /></Field>
-          <Field label="Distance (km)" hint="Optional, but needed to score performance"><input id="c-km" className="input" inputMode="decimal" value={c.km} onChange={(e) => setC({ ...c, km: e.target.value })} /></Field>
+          <Field label={`Distance (${U.dist === "mi" ? "miles" : "km"})`} hint="Optional, but needed to score performance"><input id="c-km" className="input" inputMode="decimal" value={c.km} onChange={(e) => setC({ ...c, km: e.target.value })} /></Field>
         </div>
         <Field label="Date"><input id="c-date" type="date" className="input" value={c.date} max={dayKey()} onChange={(e) => setC({ ...c, date: e.target.value })} /></Field>
         {err && <div className="errtxt">{err}</div>}

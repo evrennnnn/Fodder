@@ -1,4 +1,5 @@
-import { EQUIP_PRESETS, emptyState, computeRating, archetype, xpLevel, dayKey, streak, weeklyTargetStreak, validateImport, toDisp, GOALS, libByName, alternativesFor, uid, prescribe, computePRs, ATTRS, estMinutes } from "./engine.js";
+import { EQUIP_PRESETS, emptyState, computeRating, archetype, xpLevel, dayKey, streak, weeklyTargetStreak, validateImport, toDisp, GOALS, libByName, alternativesFor, uid, prescribe, computePRs, ATTRS, estMinutes, unitPrefs, UNIT_OPTS, METRIC, IMPERIAL, heightText, waterIn, waterOut } from "./engine.js";
+const UKEY = { units: "w", heightUnit: "h", lenUnit: "len", distUnit: "dist", volUnit: "vol" };
 import { loadLocal, saveLocal, canStore, requestPersist, backupJSON, saveBackupFile } from "./platform.js";
 import { Icon, Overlay, Sheet, Field, Seg } from "./ui.jsx";
 import { Onboarding } from "./onboarding.jsx";
@@ -136,8 +137,8 @@ function App() {
 
       {sheet === "gen" && <Generator state={state} onSave={actions.saveProgram} onClose={() => setSheet(null)} />}
       {sheet === "checkin" && <CheckinSheet existing={state.checkins[dayKey()]} onClose={() => setSheet(null)} onSave={(c) => { update((s) => { s.checkins[dayKey()] = c; }); setSheet(null); setToast({ text: "Check-in saved. Recovery updated." }); }} />}
-      {sheet === "cardio" && <CardioSheet onClose={() => setSheet(null)} onSave={(c) => { update((s) => { s.cardio.push(c); }); setSheet(null); setToast({ text: "Cardio saved. Endurance updated." }); }} />}
-      {sheet === "body" && <BodySheet units={state.profile.units} onClose={() => setSheet(null)} onSave={(b) => { update((s) => { s.body.push(b); }); setSheet(null); setToast({ text: "Body check-in saved." }); }} />}
+      {sheet === "cardio" && <CardioSheet units={unitPrefs(state.profile)} onClose={() => setSheet(null)} onSave={(c) => { update((s) => { s.cardio.push(c); }); setSheet(null); setToast({ text: "Cardio saved. Endurance updated." }); }} />}
+      {sheet === "body" && <BodySheet units={unitPrefs(state.profile)} onClose={() => setSheet(null)} onSave={(b) => { update((s) => { s.body.push(b); }); setSheet(null); setToast({ text: "Body check-in saved." }); }} />}
 
       {toast && <div className="toast" role="status"><Icon n="check" s={18} style={{ color: "var(--good)" }} />{toast.text}</div>}
       {rateUp && <RateUp {...rateUp} r={r} profile={state.profile} level={lvl.level} onClose={() => { update((s) => { s.lastSeenOvr = r.ovr; }); setRateUp(null); }} />}
@@ -171,14 +172,16 @@ function RestoreSheet({ onRestore, onClose }) {
 }
 
 function Settings({ state, storable, update, onRestore, onReset, onBack, onEdit, toast }) {
-  const p = state.profile, u = p.units;
+  const p = state.profile, u = p.units, U = unitPrefs(p);
+  // write every unit explicitly so changing one never flips the others
+  const setUnits = (patch) => update((s) => { const cur = unitPrefs(s.profile); Object.assign(s.profile, { units: cur.w, heightUnit: cur.h, lenUnit: cur.len, distUnit: cur.dist, volUnit: cur.vol }, patch); });
   const [restoring, setRestoring] = useState(false);
   const [reset, setReset] = useState(false);
-  const [ov, setOv] = useState(() => ({ kcal: "", protein: "", carbs: "", fat: "", water: "", ...(p.targetOverride || {}) }));
+  const [ov, setOv] = useState(() => ({ kcal: "", protein: "", carbs: "", fat: "", water: "", ...(p.targetOverride || {}), ...(p.targetOverride?.water ? { water: String(waterOut(p.targetOverride.water, U)) } : {}) }));
   const copy = async () => { try { await navigator.clipboard.writeText(backupJSON(state)); toast({ text: "Backup copied. Paste it somewhere safe, like Notes." }); } catch (e) { toast({ text: "Clipboard blocked. Use Save backup file instead." }); } };
   const saveFile = async () => { const r = await saveBackupFile(state); if (r !== "cancelled") toast({ text: r === "shared" ? "Backup ready to save." : "Backup file downloaded." }); };
   const saveOv = () => {
-    const o = {}; for (const k of ["kcal", "protein", "carbs", "fat", "water"]) { const v = parseFloat(ov[k]); if (ov[k] !== "" && !(v > 0)) return toast({ text: `${k} must be a positive number.` }); if (v > 0) o[k] = v; }
+    const o = {}; for (const k of ["kcal", "protein", "carbs", "fat", "water"]) { const v = parseFloat(ov[k]); if (ov[k] !== "" && !(v > 0)) return toast({ text: `${k} must be a positive number.` }); if (v > 0) o[k] = k === "water" ? Math.round(waterIn(v, U)) : v; }
     update((s) => { s.profile.targetOverride = Object.keys(o).length ? o : null; }); toast({ text: Object.keys(o).length ? "Custom targets saved." : "Using calculated targets." });
   };
   const standalone = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone);
@@ -186,18 +189,28 @@ function Settings({ state, storable, update, onRestore, onReset, onBack, onEdit,
     <Overlay title="Settings" onBack={onBack}>
       <div className="card row" style={{ gap: 14 }}>
         <div className="avatar-pick" style={{ borderStyle: "solid" }}>{p.photo ? <img src={p.photo} alt="" /> : <Icon n="user" />}</div>
-        <div style={{ flex: 1 }}><div className="h3">{p.name}</div><div className="tiny muted">{GOALS[p.goal].label} · {p.experience} · {p.daysPerWeek} days/week · {toDisp(p.weightKg, u)} {u}</div></div>
+        <div style={{ flex: 1 }}><div className="h3">{p.name}</div><div className="tiny muted">{GOALS[p.goal].label} · {p.experience} · {p.daysPerWeek} days/week · {heightText(p.heightCm, U)} · {toDisp(p.weightKg, u)} {u}</div></div>
         <button className="btn ghost sm" onClick={onEdit}>Edit</button>
       </div>
       <div className="section">
         <div className="h2">Units</div>
-        <Seg value={u} onChange={(v) => update((s) => { s.profile.units = v; })} options={[["kg", "Kilograms"], ["lb", "Pounds"]]} />
+        <div className="grid2">
+          <button className={"btn " + (Object.entries(METRIC).every(([k, v]) => unitPrefs(p)[UKEY[k]] === v) ? "primary" : "ghost")} onClick={() => setUnits(METRIC)}>All metric</button>
+          <button className={"btn " + (Object.entries(IMPERIAL).every(([k, v]) => unitPrefs(p)[UKEY[k]] === v) ? "primary" : "ghost")} onClick={() => setUnits(IMPERIAL)}>All imperial</button>
+        </div>
+        {[["units", "Weight", "w"], ["heightUnit", "Height", "h"], ["lenUnit", "Body measurements", "len"], ["distUnit", "Distance", "dist"], ["volUnit", "Water", "vol"]].map(([k, l, uk]) => (
+          <div key={k} className="between" style={{ gap: 12 }}>
+            <div className="h3" style={{ fontSize: 14.5 }}>{l}</div>
+            <div style={{ width: 190 }}><Seg value={U[uk]} onChange={(v) => setUnits({ [k]: v })} options={UNIT_OPTS[uk]} /></div>
+          </div>
+        ))}
+        <div className="tiny muted">Everything you've logged converts automatically. Food stays in grams and kcal.</div>
       </div>
       <div className="section">
         <div className="h2">Nutrition targets</div>
         <div className="small muted">Leave blank to use the calculated targets. Set these if a dietitian or doctor gave you numbers.</div>
         <div className="grid2">
-          {[["kcal", "Calories"], ["protein", "Protein (g)"], ["carbs", "Carbs (g)"], ["fat", "Fat (g)"], ["water", "Water (ml)"]].map(([k, l]) => <Field key={k} label={l}><input id={"ov-" + k} className="input" inputMode="decimal" value={ov[k] ?? ""} onChange={(e) => setOv({ ...ov, [k]: e.target.value })} /></Field>)}
+          {[["kcal", "Calories"], ["protein", "Protein (g)"], ["carbs", "Carbs (g)"], ["fat", "Fat (g)"], ["water", `Water (${U.vol === "floz" ? "fl oz" : "ml"})`]].map(([k, l]) => <Field key={k} label={l}><input id={"ov-" + k} className="input" inputMode="decimal" value={ov[k] ?? ""} onChange={(e) => setOv({ ...ov, [k]: e.target.value })} /></Field>)}
         </div>
         <button className="btn ghost" onClick={saveOv}>Save targets</button>
       </div>
