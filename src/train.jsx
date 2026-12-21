@@ -103,7 +103,7 @@ export function Train({ state, actions }) {
             </>
           )}
           <button className="card tight between" onClick={actions.openCardio}>
-            <div className="row"><Icon n="run" s={20} style={{ color: "var(--p2)" }} /><div style={{ textAlign: "left" }}><div className="h3">Log cardio</div><div className="tiny muted">Runs, rides, rows and swims with distance measure your END attribute.</div></div></div>
+            <div className="row"><Icon n="run" s={20} style={{ color: "var(--p2)" }} /><div style={{ textAlign: "left" }}><div className="h3">Log cardio</div><div className="tiny muted">Runs, rides, rows and swims with distance measure your EDR attribute.</div></div></div>
             <Icon n="right" s={18} />
           </button>
         </div>

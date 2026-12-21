@@ -199,7 +199,7 @@ function RatingTab({ state }) {
       <div className="card"><div className="h3">Overall rating</div><LineChart data={h.map((x) => ({ x: x.date, y: x.ovr }))} fmtX={(d) => fmtD(parseDay(d))} empty="One point is recorded per day you use the app. Come back after more activity." /></div>
       <div className="card">
         <div className="h3" style={{ marginBottom: 8 }}>Attribute progression</div>
-        <Chips value={a} onChange={setA} options={ATTRS.map((x) => [x.k, x.k])} />
+        <Chips value={a} onChange={setA} options={ATTRS.map((x) => [x.k, x.ab])} />
         <div style={{ marginTop: 8 }}><LineChart data={h.filter((x) => x.a?.[a] != null).map((x) => ({ x: x.date, y: x.a[a] }))} fmtX={(d) => fmtD(parseDay(d))} empty={`${ATTRS.find((x) => x.k === a).name} history needs at least two days of data.`} /></div>
       </div>
     </div>

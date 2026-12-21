@@ -57,7 +57,7 @@ export function PlayerCard({ r, profile, level, width = 236, onClick, ovrOverrid
       <div className="pc-in">
         <div className="pc-top">
           <div className="pc-ovr num">{ovr}</div>
-          <div className="pc-pos">{GOALS[profile?.goal]?.pos || "ATH"}</div>
+          <div className="pc-pos">OVR</div>
           <div className="pc-tier">{tier.name}</div>
           {level != null && <div className="pc-lv">LV {level}</div>}
         </div>
@@ -69,7 +69,7 @@ export function PlayerCard({ r, profile, level, width = 236, onClick, ovrOverrid
           {ATTRS.map((a) => (
             <div key={a.k}>
               <b className="num">{r?.attrs?.[a.k]?.v ?? "–"}</b>
-              <span>{a.k}</span>
+              <span>{a.ab}</span>
               {r?.attrs?.[a.k]?.status === "estimated" && <i title="Estimated">*</i>}
             </div>
           ))}

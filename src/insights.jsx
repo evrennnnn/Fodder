@@ -142,7 +142,7 @@ export function Insights({ state, r, lvl, actions }) {
               const x = r.attrs[a.k];
               return (
                 <button key={a.k} className="li" style={{ width: "100%", textAlign: "left" }} onClick={actions.openCard}>
-                  <div className="disp" style={{ width: 38, fontWeight: 800, color: "var(--p2)", fontSize: 17 }}>{a.k}</div>
+                  <div className="disp" style={{ width: 38, fontWeight: 800, color: "var(--p2)", fontSize: 17 }}>{a.ab}</div>
                   <div style={{ flex: 1 }}><Bar v={x.v} max={99} /></div>
                   <div className="disp num" style={{ width: 28, textAlign: "right", fontWeight: 800, fontSize: 18 }}>{x.v}</div>
                   <span className={"pill " + (x.status === "measured" ? "good" : x.status === "partial" ? "warn" : "")} style={{ width: 74, justifyContent: "center" }}>{x.status}</span>

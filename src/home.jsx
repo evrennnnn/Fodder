@@ -1,4 +1,4 @@
-import { GOALS, ATTRS, tierOf, nextTier, dayKey, addDays, weekStart, workoutStats, computePRs, streak, toDisp, focusAttribute, ATTR_TIPS, achievements, dayTotals, parseDay } from "./engine.js";
+import { AB, GOALS, ATTRS, tierOf, nextTier, dayKey, addDays, weekStart, workoutStats, computePRs, streak, toDisp, focusAttribute, ATTR_TIPS, achievements, dayTotals, parseDay } from "./engine.js";
 import { Icon, PlayerCard, Sheet, Bar, BarChart, LineChart, Overlay, useCountUp, Chips, Field } from "./ui.jsx";
 const { useState } = React;
 
@@ -222,7 +222,7 @@ export function PlayerPage({ state, r, lvl, onBack }) {
               return (
                 <div key={a.k}>
                   <button className="attr" style={{ width: "100%", textAlign: "left" }} onClick={() => setOpen(open === a.k ? null : a.k)} aria-expanded={open === a.k}>
-                    <div className="k">{a.k}</div>
+                    <div className="k">{a.ab}</div>
                     <div>
                       <div className="between"><span className="h3">{a.name}</span><span className={"pill " + (x.status === "measured" ? "good" : x.status === "partial" ? "warn" : "")}>{x.status}</span></div>
                       <div style={{ marginTop: 6 }}><Bar v={x.v} max={99} /></div>
@@ -242,7 +242,7 @@ export function PlayerPage({ state, r, lvl, onBack }) {
           </div>
         </div>
         <div className="notice">
-          Overall = {Object.entries(W).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${Math.round(w * 100)}% ${k}`).join(" + ")} for {GOALS[p.goal].label.toLowerCase()}. Weighted total {r.raw.toFixed(1)}{r.provisional ? `, capped at 64 while provisional` : ""}. Estimated attributes are capped at 65. {Math.round(r.measuredShare * 100)}% of your rating comes from measured data.
+          Overall = {Object.entries(W).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${Math.round(w * 100)}% ${AB[k]}`).join(" + ")} for {GOALS[p.goal].label.toLowerCase()}. Weighted total {r.raw.toFixed(1)}{r.provisional ? `, capped at 64 while provisional` : ""}. Estimated attributes are capped at 65. {Math.round(r.measuredShare * 100)}% of your rating comes from measured data.
         </div>
       </div>
 

@@ -81,7 +81,7 @@ export function Nutrition({ state, r, actions }) {
                 <div>These are approximate estimates, not medical or dietetic advice. Adjust based on 2–3 weeks of weigh-ins, and override them in Settings if a professional has given you numbers.</div>
               </div>
             )}
-            <div className="tiny muted">NUT rewards landing near these targets consistently. Eating far above or below them lowers it either way. Food values are approximate.</div>
+            <div className="tiny muted">NTR rewards landing near these targets consistently. Eating far above or below them lowers it either way. Food values are approximate.</div>
           </div>
         </>
       )}

@@ -39,9 +39,10 @@ export const GOALS = {
   general: { label: "General fitness", pos: "ATH", weights: { STR: 0.18, END: 0.18, CON: 0.18, PRO: 0.16, REC: 0.15, NUT: 0.15 } },
 };
 export const ATTRS = [
-  { k: "STR", name: "Strength" }, { k: "END", name: "Endurance" }, { k: "CON", name: "Consistency" },
-  { k: "PRO", name: "Progress" }, { k: "REC", name: "Recovery" }, { k: "NUT", name: "Nutrition" },
+  { k: "STR", ab: "STR", name: "Strength" }, { k: "END", ab: "EDR", name: "Endurance" }, { k: "CON", ab: "CON", name: "Consistency" },
+  { k: "PRO", ab: "PRG", name: "Progress" }, { k: "REC", ab: "REC", name: "Recovery" }, { k: "NUT", ab: "NTR", name: "Nutrition" },
 ];
+export const AB = { STR: "STR", END: "EDR", CON: "CON", PRO: "PRG", REC: "REC", NUT: "NTR" };
 export const TIERS = [
   { k: "bronze", name: "Bronze", min: 0 }, { k: "silver", name: "Silver", min: 60 }, { k: "gold", name: "Gold", min: 70 },
   { k: "elite", name: "Elite", min: 80 }, { k: "icon", name: "Icon", min: 90 },
@@ -517,15 +518,15 @@ function attrEND(state) {
     if (bestP) {
       v = 0.6 * bestP.p.sc + 0.4 * vol;
       lines.unshift(`Best recent performance: ${bestP.c.type} ${bestP.c.km} km in ${bestP.c.minutes} min (${bestP.p.speed.toFixed(1)} km/h) → ${Math.round(bestP.p.sc)}.`);
-      lines.push("END = 60% best performance + 40% weekly volume.");
-    } else { v = Math.min(75, vol); lines.push("No timed distance logged, so END uses volume only (capped at 75). Log distance with a run, ride, row or swim to measure performance."); }
+      lines.push("EDR = 60% best performance + 40% weekly volume.");
+    } else { v = Math.min(75, vol); lines.push("No timed distance logged, so EDR uses volume only (capped at 75). Log distance with a run, ride, row or swim to measure performance."); }
     return { v, status: "measured", lines };
   }
   const lines = [], parts = [];
   if (p.fiveK > 0) { const pr = cardioPerf({ type: "run", km: 5, minutes: p.fiveK }, sex); parts.push(pr.sc * 0.95); lines.push(`Self-reported 5K of ${p.fiveK} min → ${Math.round(pr.sc * 0.95)}.`); }
   if (p.cardioMin != null && p.cardioMin !== "") { const vol = interp(+p.cardioMin, [0, 60, 150, 250, 400], [25, 45, 65, 78, 88]); parts.push(vol); lines.push(`Self-reported ${p.cardioMin} min cardio/week → ${Math.round(vol)}.`); }
   if (parts.length) return { v: Math.min(65, avg(parts)), status: "estimated", lines: ["Estimated from onboarding answers, capped at 65 until you log cardio.", ...lines] };
-  return { v: 40, status: "estimated", lines: ["No endurance data yet. Neutral placeholder of 40. Log a cardio session to measure END."] };
+  return { v: 40, status: "estimated", lines: ["No endurance data yet. Neutral placeholder of 40. Log a cardio session to measure EDR."] };
 }
 
 function attrCON(state) {
@@ -603,7 +604,7 @@ function attrPRO(state) {
   }
   if (comps.length) {
     const v = comps.reduce((s, c) => s + c.sc * c.w, 0) / comps.reduce((s, c) => s + c.w, 0);
-    return { v, status: "measured", lines: ["PRO compares your earliest and latest performances over the last 10 weeks (needs 7+ days between them).", ...lines] };
+    return { v, status: "measured", lines: ["PRG compares your earliest and latest performances over the last 10 weeks (needs 7+ days between them).", ...lines] };
   }
   return { v: 50, status: "estimated", lines: ["Not enough history yet. Progress needs the same exercise logged at least twice, 7+ days apart, or two weigh-ins a week apart with a target weight set. Neutral 50 until then: beginners are not penalised."] };
 }
@@ -664,7 +665,7 @@ function attrNUT(state, targets) {
     if (d && d.meals?.length && t.kcal >= 300) days.push({ k, t });
   }
   if (!targets) return { v: 45, status: "estimated", lines: ["Complete your profile to calculate nutrition targets."] };
-  if (!days.length) return { v: 45, status: "estimated", lines: ["No food logged yet. Neutral placeholder of 45. NUT measures how consistently you hit sensible targets, not whether you eat more or less."] };
+  if (!days.length) return { v: 45, status: "estimated", lines: ["No food logged yet. Neutral placeholder of 45. NTR measures how consistently you hit sensible targets, not whether you eat more or less."] };
   const today = dayKey();
   const scores = days.map(({ k, t }) => {
     const dev = Math.abs(t.kcal - targets.kcal) / targets.kcal;
@@ -683,7 +684,7 @@ function attrNUT(state, targets) {
   const lines = [
     `Logged ${days.length} of the last ${win} day${win > 1 ? "s" : ""} (coverage ${Math.round(cov * 100)}%).`,
     `Average day quality ${Math.round(q)}/100: calories within ±10% of ${targets.kcal} kcal and protein ≥90% of ${targets.protein} g score full marks; water adds 10%.`,
-    "NUT = 25 + 70 × quality × coverage^0.7. Eating far above or below target lowers it either way.",
+    "NTR = 25 + 70 × quality × coverage^0.7. Eating far above or below target lowers it either way.",
   ];
   if (b < 1) lines.push("Under 3 days of history: blended with a neutral 45.");
   return { v, status: blendTag(b), lines };
