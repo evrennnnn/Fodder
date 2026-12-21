@@ -10,6 +10,10 @@ const js = out.outputFiles[0].text.replaceAll("</script", "<\\/script");
 const css = readFileSync("src/styles.css", "utf8");
 const react = readFileSync("node_modules/react/umd/react.production.min.js", "utf8");
 const reactDom = readFileSync("node_modules/react-dom/umd/react-dom.production.min.js", "utf8");
+// Launch screen: the logo on black, shown while the app starts, then faded out.
+const MARK = JSON.parse(readFileSync("src/logo.jsx", "utf8").match(/const MARK = (".*?");\n/)[1]);
+const SPLASHES = [[440, 956], [430, 932], [402, 874], [393, 852], [390, 844], [375, 812], [428, 926], [414, 896], [375, 667]]
+  .map(([w, h]) => `<link rel="apple-touch-startup-image" media="(device-width: ${w}px) and (device-height: ${h}px) and (orientation: portrait)" href="splash/${w}x${h}.png">`).join("\n");
 const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,18 +28,28 @@ const html = `<!DOCTYPE html>
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
+${SPLASHES}
 <title>Fodder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
-<style>${css}</style>
+<style>${css}
+#splash{position:fixed;inset:0;z-index:9999;background:#09090D;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease}
+#splash .lg{width:104px;height:104px;filter:drop-shadow(0 0 28px rgba(155,114,255,.35));animation:splin .6s cubic-bezier(.2,.9,.3,1) both}
+#splash .lg svg{width:100%;height:100%;display:block}
+#splash.out{opacity:0;pointer-events:none}
+@keyframes splin{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#splash .lg{animation:none}}
+</style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div class="lg">${MARK}</div></div>
 <div id="root"></div>
 <noscript>Fodder needs JavaScript.</noscript>
 <script>${react}</script>
 <script>${reactDom}</script>
 <script>${js}</script>
+<script>(function(){var el=document.getElementById("splash");var wait=Math.max(0,1000-performance.now());setTimeout(function(){el.classList.add("out");setTimeout(function(){el.remove()},400)},wait)})();</script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}</script>
 </body>
 </html>`;
