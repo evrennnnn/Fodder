@@ -1,5 +1,5 @@
 import { ATTRS, GOALS, tierOf } from "./engine.js";
-const { useState, useEffect, useRef } = React;
+const { useState, useEffect, useRef, useMemo } = React;
 
 const P = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -32,29 +32,71 @@ export function Icon({ n, s = 22, w = 1.8, style }) {
   );
 }
 
+let silSeq = 0;
 export function Silhouette() {
+  const id = useMemo(() => "sg" + (++silSeq), []);
   return (
     <svg viewBox="0 0 120 120" aria-hidden="true">
       <defs>
-        <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="var(--a)" stopOpacity=".55" />
           <stop offset="1" stopColor="var(--a)" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path fill="url(#sg)" d="M60 14c11 0 19 9 19 21 0 9-4 16-9 20l1 6c14 3 28 10 33 24 2 7 3 15 3 35H13c0-20 1-28 3-35 5-14 19-21 33-24l1-6c-5-4-9-11-9-20 0-12 8-21 19-21z" />
+      <path fill={`url(#${id})`} d="M60 14c11 0 19 9 19 21 0 9-4 16-9 20l1 6c14 3 28 10 33 24 2 7 3 15 3 35H13c0-20 1-28 3-35 5-14 19-21 33-24l1-6c-5-4-9-11-9-20 0-12 8-21 19-21z" />
     </svg>
   );
 }
 
-export function PlayerCard({ r, profile, level, width = 236, onClick, ovrOverride, shine = true }) {
+// Faint Fodder mark printed into every card.
+const MARK = '<g transform="translate(9 0) skewX(-10)"><rect x="30" y="24" width="13" height="54"></rect><polygon points="30,24 61,24 61,15 80,30.5 61,46 61,37 30,37"></polygon><rect x="30" y="49" width="22" height="11"></rect></g>';
+
+// Crystal shard frame for Elite and Icon. Card units: card is 100 x 147; frame box spans x -32..132, y -32..178.
+const FL = -32, FT = -32, FW = 164, FH = 210, FCX = 50, FCY = 73;
+const FRAME_PAL = {
+  elite: { stops: [[0, "#FFFFFF"], [0.3, "#C9B0FF"], [0.6, "#5B36C9"], [0.85, "#C9B0FF"], [1, "#FFFFFF"]], dark: "#170E33", mid: "#3A2380", glow: "rgba(201,176,255,.55)" },
+  icon: { stops: [[0, "#FFFFFF"], [0.2, "#9FE7FF"], [0.4, "#D9C8FF"], [0.6, "#FFD6F2"], [0.8, "#9B72FF"], [1, "#FFFFFF"]], dark: "#22164A", mid: "#5B3FB8", glow: "rgba(255,255,255,.6)" },
+};
+function crystalSvg(tier, uid) {
+  const p = FRAME_PAL[tier];
+  const n = tier === "icon" ? 22 : 16;
+  const [rl, rs] = tier === "icon" ? [102, 86] : [94, 82];
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (-90 + (i * 360) / n) * Math.PI / 180, r = i % 2 === 0 ? rl : rs;
+    pts.push([FCX + r * 0.78 * Math.cos(a) - FL, FCY + r * Math.sin(a) - FT]);
+  }
+  const P = (arr) => arr.map(([x, y]) => x.toFixed(2) + "," + y.toFixed(2)).join(" ");
+  const c = [FCX - FL, FCY - FT];
+  const m = `url(#m${uid})`;
+  let out = `<defs><linearGradient id="m${uid}" x1="0" y1="0" x2="1" y2="1">${p.stops.map(([o, col]) => `<stop offset="${o}" stop-color="${col}"/>`).join("")}</linearGradient>` +
+    `<linearGradient id="d${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.mid}"/><stop offset="1" stop-color="${p.dark}"/></linearGradient></defs>`;
+  out += `<polygon points="${P(pts)}" fill="url(#d${uid})" stroke="${m}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  for (let i = 0; i < n; i++) out += `<polygon points="${P([pts[i], pts[(i + 1) % n], c])}" fill="${m}" fill-opacity="${i % 2 === 0 ? ".55" : ".18"}"/>`;
+  for (let i = 0; i < n; i += 2) out += `<line x1="${pts[i][0].toFixed(2)}" y1="${pts[i][1].toFixed(2)}" x2="${c[0]}" y2="${c[1]}" stroke="#fff" stroke-opacity=".25" stroke-width=".8"/>`;
+  const border = [[13, -6], [87, -6], [106, 6], [106, 134], [50, 154], [-6, 134], [-6, 6]].map(([x, y]) => [x - FL, y - FT]);
+  out += `<polygon points="${P(border)}" fill="none" stroke="${m}" stroke-width="4.5" stroke-linejoin="round"/>`;
+  return { html: out, glow: p.glow };
+}
+let frameSeq = 0;
+
+export function PlayerCard({ r, profile, level, width = 236, onClick, ovrOverride, shine = true, frame = true }) {
   const ovr = ovrOverride ?? r?.ovr ?? 0;
   const tier = tierOf(ovr);
+  const framed = frame && (tier.k === "elite" || tier.k === "icon");
+  const uid = useMemo(() => "f" + (++frameSeq), []);
+  const fr = useMemo(() => (framed ? crystalSvg(tier.k, uid + tier.k) : null), [framed, tier.k, uid]);
+  // A framed card shrinks so card + frame take about the same width as before.
+  const w = framed ? Math.round(width * 0.74) : width;
   const cls = `pc ${tier.k} ${shine && (tier.k === "elite" || tier.k === "icon" || tier.k === "gold") ? "shine" : ""}`;
   const name = (profile?.name || "Player").split(" ")[0];
   const Tag = onClick ? "button" : "div";
-  return (
-    <Tag className={cls} style={{ "--w": width + "px" }} onClick={onClick} aria-label={`Player card: ${name}, overall ${ovr}, ${tier.name}`}>
+  const card = (
+    <Tag className={cls} style={{ "--w": w + "px" }} onClick={onClick} aria-label={`Player card: ${name}, overall ${ovr}, ${tier.name}`}>
       <div className="pc-in">
+        <div className="pc-fx" aria-hidden="true">
+          <svg className="pc-mark" viewBox="0 0 100 100" dangerouslySetInnerHTML={{ __html: MARK }} />
+        </div>
         <div className="pc-top">
           <div className="pc-ovr num">{ovr}</div>
           <div className="pc-pos">OVR</div>
@@ -64,7 +106,6 @@ export function PlayerCard({ r, profile, level, width = 236, onClick, ovrOverrid
         <div className="pc-av">{profile?.photo ? <img src={profile.photo} alt="" /> : <Silhouette />}</div>
         <div className="pc-name">{name}</div>
         <div className="pc-arch">{r?.archetype || "Prospect"}</div>
-        <div className="pc-rule" />
         <div className="pc-attrs">
           {ATTRS.map((a) => (
             <div key={a.k}>
@@ -77,6 +118,14 @@ export function PlayerCard({ r, profile, level, width = 236, onClick, ovrOverrid
         {r?.provisional && <div className="pc-prov">PROVISIONAL</div>}
       </div>
     </Tag>
+  );
+  if (!framed) return card;
+  const u = w / 100;
+  return (
+    <div className={`pc-fr ${tier.k}`} style={{ width: FW * u, height: FH * u }}>
+      <svg className="pc-frame" viewBox={`0 0 ${FW} ${FH}`} style={{ filter: `drop-shadow(0 0 ${(7 * u).toFixed(1)}px ${fr.glow})` }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: fr.html }} />
+      <div style={{ position: "absolute", left: -FL * u, top: -FT * u }}>{card}</div>
+    </div>
   );
 }
 

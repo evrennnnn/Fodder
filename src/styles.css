@@ -221,3 +221,29 @@ button.setno { height: 42px; }
 .pc-attrs span { font-family: var(--fb); font-weight: 500; font-size: calc(var(--w, 236px) * .048); letter-spacing: .14em; }
 .attr .k, .attr .v, .live-t, .delta, .setno { font-family: var(--fn); font-weight: 500; }
 .live-t { letter-spacing: -.04em; }
+
+/* ---- Holo foil card (all tiers) + crystal shard frame (Elite, Icon) ---- */
+.pc { padding: 0; background: conic-gradient(from 210deg at 50% 50%, var(--a), #9FE7FF, var(--a2), #FFD6F2, var(--a), #C9FFE0, var(--a)); filter: drop-shadow(0 calc(var(--w) * .068) calc(var(--w) * .093) rgba(0,0,0,.55)); }
+.pc-in { inset: calc(var(--w) * .0102); background: linear-gradient(165deg, var(--b1), var(--b2) 80%); }
+.pc-in::after { background: repeating-linear-gradient(135deg, rgba(255,255,255,.05) 0 1px, transparent 1px calc(var(--w) * .021)); }
+.pc-fx { position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(110deg, transparent 30%, rgba(255,255,255,.16) 44%, rgba(255,255,255,.02) 52%, transparent 60%),
+    radial-gradient(70% 45% at 70% 18%, color-mix(in srgb, var(--a) 22%, transparent), transparent 70%); }
+.pc-fx::before { content: ""; position: absolute; inset: 0; background: conic-gradient(from 200deg at 28% 18%, rgba(255,90,200,0), rgba(120,210,255,.22), rgba(255,236,150,.16), rgba(190,130,255,.24), rgba(255,90,200,0)); mix-blend-mode: screen; }
+.pc-mark { position: absolute; left: 50%; top: 54%; width: 64%; aspect-ratio: 1; transform: translate(-50%, -50%); fill: var(--a); opacity: .08; }
+.pc-ovr { text-shadow: 0 0 18px rgba(170,220,255,.45); }
+.pc-pos { color: #fff; }
+.pc-name { top: 51%; }
+.pc-arch { top: 58.5%; }
+.pc-rule { display: none; }
+.pc-attrs { left: 11%; right: 11%; top: 63.5%; padding: calc(var(--w) * .025) calc(var(--w) * .034); column-gap: 8%; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: calc(var(--w) * .034); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.pc-attrs span { color: var(--a); opacity: .9; }
+.pc-prov { bottom: 4%; }
+.pc-fr { position: relative; flex: none; margin: 0 auto; }
+.pc-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.rateup .pc-fr { animation: pop .9s cubic-bezier(.2,1.4,.4,1); }
+.rateup .pc-fr .pc { animation: none; }
+.pc-fr.icon .pc-frame { animation: frglow 3.6s ease-in-out infinite; }
+@keyframes frglow { 50% { opacity: .86 } }
+@media (prefers-reduced-motion: reduce) { .pc-fr.icon .pc-frame { animation: none; } }
