@@ -384,3 +384,23 @@ button.setno { height: 42px; }
 .acct-gate { padding-top: calc(env(safe-area-inset-top) + 40px); }
 .acct-hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 22px; }
 .acct-alt { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 20px; }
+
+/* posts with images and songs */
+.share-acts { display: flex; gap: 6px; align-items: center; }
+.share-ic { width: 38px; padding: 0; justify-content: center; }
+.share-cam .share-swatch { background: var(--pdim); color: var(--p2); border-color: rgba(155,114,255,.5); }
+.post-top { display: flex; gap: 12px; align-items: flex-start; }
+.post-thumb { width: 96px; border-radius: 10px; flex: none; object-fit: cover; border: 1px solid var(--line); }
+.post-top textarea { margin-top: 6px; min-height: 96px; }
+.song-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 300px; overflow-y: auto; }
+.song-row { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); }
+.song-row.on { border-color: var(--p); background: var(--pdim); }
+.song-row img { width: 44px; height: 44px; border-radius: 8px; flex: none; object-fit: cover; background: var(--card); }
+.song-t { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; color: var(--tx); background: none; padding: 0; }
+.song-t b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-t span { font-size: 12.5px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-play { width: 36px; height: 36px; border-radius: 50%; flex: none; background: var(--p); color: #0E0A18; display: flex; align-items: center; justify-content: center; }
+.song-play svg path { fill: currentColor; }
+.fr-song { margin-top: 10px; }
+.fr-img { width: 100%; border-radius: 14px; overflow: hidden; background: var(--bg2); display: flex; align-items: center; justify-content: center; max-height: 72vh; }
+.fr-img img { width: 100%; height: 100%; object-fit: cover; display: block; }

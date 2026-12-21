@@ -1,8 +1,9 @@
 // Workout share image: pick a template and background, drop stickers on it, then share the PNG.
 // Everything is drawn on one canvas, so the preview is exactly the image that gets shared.
 import { workoutStats, computePRs, completedSets, toDisp, e1rm, tierOf, ATTRS, weeklyTargetStreak, dayKey, weekStart, parseDay } from "./engine.js";
-import { Icon } from "./ui.jsx";
+import { Icon, Sheet } from "./ui.jsx";
 import { MARK } from "./logo.jsx";
+import { useAccount, postSummary } from "./friends.jsx";
 
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
@@ -391,9 +392,12 @@ function StickerThumb({ def, d }) {
 }
 
 const FORMATS = [["story", "Story", 1080, 1920], ["post", "Post", 1080, 1350]];
-const BGS = [["dark", "Purple"], ["black", "Black"], ["photo", "Photo"], ["clear", "Clear (see-through)"]];
+const BGS = [["photo", "Your photo"], ["dark", "Purple"], ["black", "Black"], ["clear", "Clear (see-through)"]];
 
-export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
+export function ShareComposer({ state, r, wid, fresh, onClose, toast, onPosted }) {
+  const acct = useAccount(false);
+  const me = acct.auth?.profile;
+  const [postOpen, setPostOpen] = useState(null); // jpeg data url while the post sheet is open
   const w = state.workouts.find((x) => x.id === wid);
   const d = useMemo(() => (w ? shareData(state, r, w) : null), [w, state, r]);
   const [cfg, setCfg] = useState(() => ({ fmt: "story", tpl: "hero", bg: "dark", stickers: [] }));
@@ -405,7 +409,7 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
-  const canvasRef = useRef(null), fileRef = useRef(null);
+  const canvasRef = useRef(null), fileRef = useRef(null), camRef = useRef(null);
   const [, , W, H] = FORMATS.find((f) => f[0] === cfg.fmt);
 
   // first PR sticker is added for you when there's a PR
@@ -484,6 +488,14 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
   };
   const setBg = (b) => { if (b === "photo" && !photo) { fileRef.current?.click(); return; } setCfg((c) => ({ ...c, bg: b })); };
 
+  // smaller JPEG for posts (fits in one Firestore document)
+  const exportJpeg = () => {
+    const k = 720 / W, c = document.createElement("canvas"); c.width = 720; c.height = Math.round(H * k);
+    const ctx = c.getContext("2d"); ctx.fillStyle = BG; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.save(); ctx.scale(k, k); render(ctx, W, H, cfg, d, photo, -1); ctx.restore();
+    for (const q of [0.82, 0.72, 0.6, 0.48]) { const u = c.toDataURL("image/jpeg", q); if (u.length < 900000) return u; }
+    return c.toDataURL("image/jpeg", 0.38);
+  };
   const exportBlob = () => new Promise((res) => {
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     render(c.getContext("2d"), W, H, cfg, d, photo, -1);
@@ -527,7 +539,12 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
             </div>
           )}
         </div>
-        <button className="btn primary sm" onClick={share} disabled={busy}><Icon n="upload" s={16} /> Share</button>
+        <div className="share-acts">
+          {me ? <>
+            <button className="btn ghost sm share-ic" onClick={share} disabled={busy} aria-label="Share image"><Icon n="upload" s={18} /></button>
+            <button className="btn primary sm" onClick={() => { setSel(-1); setPanel(null); setPostOpen(exportJpeg()); }}>Post</button>
+          </> : <button className="btn primary sm" onClick={share} disabled={busy}><Icon n="upload" s={16} /> Share</button>}
+        </div>
       </div>
 
       <div className="share-body">
@@ -573,12 +590,13 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
             {panel === "bg" && (
               <>
                 <div className="share-drawer-h">Background</div>
+                <button className="share-opt share-cam" onClick={() => camRef.current?.click()}><span className="share-swatch"><Icon n="camera" s={18} /></span>Take photo</button>
                 {BGS.map(([k, l]) => (
                   <button key={k} className={"share-opt" + (cfg.bg === k ? " on" : "")} onClick={() => setBg(k)}>
                     <span className={"share-swatch sw-" + k} style={k === "photo" && photo ? { backgroundImage: `url(${photo.src})` } : null}>{k === "photo" && !photo && <Icon n="plus" s={16} />}</span>{l}
                   </button>
                 ))}
-                {photo && <button className="btn ghost sm block" onClick={() => fileRef.current?.click()}>Change photo</button>}
+                {photo && <button className="btn ghost sm block" onClick={() => fileRef.current?.click()}>Choose another</button>}
               </>
             )}
             {panel === "preset" && (
@@ -613,6 +631,9 @@ export function ShareComposer({ state, r, wid, fresh, onClose, toast }) {
         <button className="btn subtle sm" onClick={() => setSel(-1)}>Done</button>
       </div>}
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickPhoto} />
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
+      {postOpen && <PostSheet image={postOpen} ratio={W / H} acct={acct} me={me} state={state} w={w} toast={toast} onClose={() => setPostOpen(null)}
+        onPosted={(pid) => { setPostOpen(null); onPosted?.(w.id, pid); }} />}
     </div>
   );
 }
@@ -624,4 +645,86 @@ function TemplateThumb({ tpl, cfg, d, photo, W, H, ready }) {
     const ctx = c.getContext("2d"); ctx.save(); ctx.scale(k, k); render(ctx, W, H, { ...cfg, tpl, stickers: [] }, d, photo, -1); ctx.restore();
   }, [tpl, cfg.bg, d, photo, W, H, ready]);
   return <canvas ref={ref} className={"share-preset-c" + (cfg.bg === "clear" ? " clear" : "")} style={{ aspectRatio: `${W} / ${H}` }} aria-hidden="true" />;
+}
+
+// ------------------------------------------------------------------ posting
+function PostSheet({ image, ratio, acct, me, state, w, toast, onClose, onPosted }) {
+  const [caption, setCaption] = useState(""), [song, setSong] = useState(null), [busy, setBusy] = useState(false);
+  const post = async () => {
+    if (busy) return; setBusy(true);
+    try {
+      const pid = await acct.api.createPost(me, postSummary(state, w), caption.trim(), { image, ratio, song });
+      onPosted(pid);
+    } catch (e) { toast?.({ text: e.message }); setBusy(false); }
+  };
+  return (
+    <Sheet title="New post" onClose={onClose} action={{ label: busy ? "Posting…" : "Post", onClick: post, disabled: busy }}>
+      <div className="post-top">
+        <img src={image} alt="Your workout image" className="post-thumb" style={{ aspectRatio: ratio }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <label className="eyebrow" htmlFor="post-cap">Caption</label>
+          <textarea id="post-cap" className="input" rows={4} maxLength={280} placeholder="Write a caption…" value={caption} onChange={(e) => setCaption(e.target.value)} />
+          <div className="tiny muted" style={{ textAlign: "right", marginTop: 4 }}>{caption.length}/280</div>
+        </div>
+      </div>
+      <div className="eyebrow" style={{ margin: "14px 0 8px" }}>Song</div>
+      <SongPicker song={song} onChange={setSong} />
+      <div className="tiny muted" style={{ marginTop: 12 }}>Only your accepted friends can see this post.</div>
+    </Sheet>
+  );
+}
+
+// one shared player so only one preview plays at a time
+const player = (() => { let a = null, cur = null, subs = new Set(); const emit = () => subs.forEach((f) => f(cur));
+  return {
+    toggle(url) { if (!a) { a = new Audio(); a.onended = () => { cur = null; emit(); }; } if (cur === url) { a.pause(); cur = null; } else { a.src = url; a.play().catch(() => {}); cur = url; } emit(); },
+    stop() { if (a) a.pause(); cur = null; emit(); },
+    use() { const [c, set] = useState(cur); useEffect(() => { subs.add(set); return () => subs.delete(set); }, []); return c; },
+  }; })();
+export const songPlayer = player;
+
+const region = () => { const m = (navigator.language || "").match(/-([A-Z]{2})$/i); return m ? m[1].toUpperCase() : "US"; };
+export function SongPicker({ song, onChange }) {
+  const [q, setQ] = useState(""), [res, setRes] = useState([]), [state, setState] = useState("idle");
+  const playing = player.use();
+  useEffect(() => () => player.stop(), []);
+  useEffect(() => {
+    const t = q.trim(); if (t.length < 2) { setRes([]); setState("idle"); return; }
+    setState("loading");
+    const h = setTimeout(async () => {
+      try {
+        const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(t)}&media=music&entity=song&limit=12&country=${region()}`);
+        const j = await r.json();
+        setRes((j.results || []).filter((x) => x.previewUrl).map((x) => ({ title: x.trackName, artist: x.artistName, art: (x.artworkUrl100 || "").replace("100x100", "200x200"), preview: x.previewUrl, url: x.trackViewUrl })));
+        setState("done");
+      } catch (e) { setState("error"); }
+    }, 350);
+    return () => clearTimeout(h);
+  }, [q]);
+  if (song) return (
+    <div className="song-row on">
+      <img src={song.art} alt="" />
+      <div className="song-t"><b>{song.title}</b><span>{song.artist}</span></div>
+      <button className="song-play" onClick={() => player.toggle(song.preview)} aria-label={playing === song.preview ? "Pause preview" : "Play preview"}><Icon n={playing === song.preview ? "pause" : "play"} s={16} /></button>
+      <button className="btn subtle sm" onClick={() => { player.stop(); onChange(null); }} aria-label="Remove song"><Icon n="x" s={16} /></button>
+    </div>
+  );
+  return (
+    <div>
+      <input className="input" type="search" placeholder="Search for a song or artist" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
+      {state === "loading" && <div className="fr-loading" style={{ padding: "14px 0" }}><div className="spinner" /></div>}
+      {state === "error" && <div className="small bad" style={{ marginTop: 8 }}>Couldn't search songs. Check your connection.</div>}
+      {state === "done" && !res.length && <div className="small muted" style={{ marginTop: 8 }}>No songs found.</div>}
+      <div className="song-list">
+        {res.map((x) => (
+          <div key={x.preview} className="song-row">
+            <img src={x.art} alt="" />
+            <button className="song-t" onClick={() => { player.stop(); onChange(x); }}><b>{x.title}</b><span>{x.artist}</span></button>
+            <button className="song-play" onClick={() => player.toggle(x.preview)} aria-label={playing === x.preview ? "Pause preview" : "Play preview"}><Icon n={playing === x.preview ? "pause" : "play"} s={16} /></button>
+          </div>
+        ))}
+      </div>
+      {res.length > 0 && <div className="tiny muted" style={{ marginTop: 6 }}>Song previews from Apple Music. Tap a song to add it.</div>}
+    </div>
+  );
 }

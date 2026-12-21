@@ -82,7 +82,7 @@ function App() {
     },
     openWorkout: (id) => setOverlay({ wid: id }),
     shareWorkout: (id) => setOverlay({ share: id, back: overlay }),
-    postWorkout: (id) => { setOverlay(null); setPostWid(id); setTab("friends"); },
+    postWorkout: (id) => setOverlay({ share: id, back: overlay?.wid ? overlay : null }),
     markPosted: (wid, pid) => update((s) => { s.posted = { ...(s.posted || {}), [wid]: pid }; }),
     unmarkPosted: (wid) => update((s) => { if (s.posted && wid) { const p = { ...s.posted }; delete p[wid]; s.posted = p; } }),
     editWorkout: (id, exercises) => update((s) => { const w = s.workouts.find((x) => x.id === id); if (w) w.exercises = exercises; }),
@@ -152,7 +152,8 @@ function App() {
       {sync.newer && <NewerBackupSheet newer={sync.newer} onPick={sync.resolveNewer} />}
       {overlay === "settings" && <Settings sync={sync} onSignIn={() => setOverlay("account")} state={state} storable={storable} update={update} onRestore={restore} onReset={() => { setState({ ...emptyState(), updatedAt: Date.now() }); setOverlay(null); }} onBack={() => setOverlay(null)} onEdit={() => setOverlay("editProfile")} toast={setToast} />}
       {overlay === "workout" && state.active && <ActiveWorkout state={state} actions={actions} />}
-      {overlay?.share && <ShareComposer state={state} r={r} wid={overlay.share} fresh={overlay.fresh} toast={setToast} onClose={() => setOverlay(overlay.back || null)} />}
+      {overlay?.share && <ShareComposer state={state} r={r} wid={overlay.share} fresh={overlay.fresh} toast={setToast} onClose={() => setOverlay(overlay.back || null)}
+        onPosted={(wid, pid) => { actions.markPosted(wid, pid); setOverlay(null); setTab("friends"); setToast({ text: "Posted to your friends." }); }} />}
       {overlay?.wid && <WorkoutDetail state={state} id={overlay.wid} actions={actions} onBack={() => setOverlay(null)} />}
 
       {sheet === "gen" && <Generator state={state} onSave={actions.saveProgram} onClose={() => setSheet(null)} />}

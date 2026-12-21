@@ -68,6 +68,13 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow delete: if signedIn() && resource.data.uid == me();
 
+      // the post's image (a compressed photo, under 1 MB)
+      match /media/{mid} {
+        allow read: if signedIn() && canSee();
+        allow create: if signedIn() && getAfter(/databases/$(db)/documents/posts/$(pid)).data.uid == me()
+          && request.resource.data.d is string && request.resource.data.d.size() < 1000000;
+        allow delete: if signedIn() && get(/databases/$(db)/documents/posts/$(pid)).data.uid == me();
+      }
       match /likes/{lid} {
         allow read: if signedIn() && canSee();
         allow create: if signedIn() && lid == me() && canSee();

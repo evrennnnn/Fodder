@@ -144,16 +144,29 @@ function create(config) {
     }),
 
     // ---- posts: each post lists who can see it (you + your friends when you posted)
-    createPost: wrap(async (me, workout, caption) => {
+    // extra: { image: "data:image/jpeg;base64,...", song: {title, artist, art, preview, url} }
+    createPost: wrap(async (me, workout, caption, extra = {}) => {
       const fr = await getDocs(collection(db, "users", uid(), "friends"));
       const audience = [uid(), ...fr.docs.map((d) => d.id)].slice(0, 30);
-      const ref = await addDoc(collection(db, "posts"), {
+      const ref = doc(collection(db, "posts"));
+      const b = writeBatch(db);
+      b.set(ref, {
         uid: uid(), username: me.username, ovr: me.ovr ?? 0, tier: me.tier ?? "bronze",
         audience, workout, caption: (caption || "").slice(0, 280), createdAt: serverTimestamp(),
+        hasImage: !!extra.image, imgRatio: extra.ratio || null, song: extra.song || null,
       });
+      // the image lives in its own document so the feed list stays light
+      if (extra.image) b.set(doc(db, "posts", ref.id, "media", "0"), { d: extra.image });
+      await b.commit();
       return ref.id;
     }),
-    deletePost: wrap(async (pid) => { await deleteDoc(doc(db, "posts", pid)); }),
+    getPostImage: wrap(async (pid) => { const m = await getDoc(doc(db, "posts", pid, "media", "0")); return m.exists() ? m.data().d : null; }),
+    deletePost: wrap(async (pid) => {
+      const b = writeBatch(db);
+      b.delete(doc(db, "posts", pid, "media", "0"));
+      b.delete(doc(db, "posts", pid));
+      await b.commit();
+    }),
     onFeed(cb, onErr) {
       const me = uid();
       let unsub = null;

@@ -2,6 +2,7 @@
 import { FIREBASE_CONFIG } from "./friends-config.js";
 import { workoutStats, computePRs, completedSets, e1rm, toDisp, tierOf } from "./engine.js";
 import { Icon, Sheet, SidePanel } from "./ui.jsx";
+import { songPlayer } from "./share.jsx";
 
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
@@ -196,7 +197,6 @@ function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
   useEffect(() => api.onFeed(setPosts, setFeedErr), [api, me.uid]);
   useEffect(() => api.onRequests(setReqs), [api, me.uid]);
   useEffect(() => api.onFriends(setFriends), [api, me.uid]);
-  useEffect(() => { if (postWid) { setCompose(postWid); clearPostWid?.(); } }, [postWid]);
 
   const posted = state.posted || {};
   const latest = [...state.workouts].sort((a, b) => b.startedAt - a.startedAt)[0];
@@ -221,7 +221,7 @@ function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
       ))}
 
       {showPrompt && (
-        <button className="card fr-prompt" onClick={() => setCompose(latest.id)}>
+        <button className="card fr-prompt" onClick={() => actions.postWorkout(latest.id)}>
           <div className="fr-prompt-ic"><Icon n="train" s={22} /></div>
           <div style={{ flex: 1, textAlign: "left" }}><b>Post {latest.name}</b><div className="tiny muted">Share today's session with your friends</div></div>
           <Icon n="right" s={18} />
@@ -245,8 +245,7 @@ function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
       {!showPrompt && state.workouts.length > 0 && <button className="btn ghost block" style={{ marginTop: 6 }} onClick={() => setCompose("pick")}><Icon n="plus" s={16} /> Post a workout</button>}
 
       {people && <PeopleSheet api={api} me={me} reqs={reqs} friends={friends || []} toast={toast} onClose={() => setPeople(false)} />}
-      {compose && <ComposeSheet api={api} me={me} state={state} wid={compose === "pick" ? null : compose} friendsCount={friends?.length ?? 0} toast={toast}
-        onPosted={(wid, pid) => { actions.markPosted(wid, pid); setCompose(null); toast({ text: friends?.length ? "Posted to your friends." : "Posted. Add friends so they can see it." }); }} onClose={() => setCompose(null)} />}
+      {compose && <ComposeSheet state={state} onPick={(id) => { setCompose(null); actions.postWorkout(id); }} onClose={() => setCompose(null)} />}
     </>
   );
 }
@@ -276,6 +275,11 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
           {menu && <div className="fr-menu"><button onClick={() => { setMenu(false); if (confirm("Delete this post?")) api.deletePost(p.id).then(onDeleted).catch((e) => toast({ text: e.message })); }}><Icon n="trash" s={15} /> Delete post</button></div>}
         </div>}
       </header>
+      {p.hasImage ? <>
+        <PostImage api={api} pid={p.id} ratio={p.imgRatio || 9 / 16} alt={`${p.username}'s ${w.name || "workout"}`} />
+        {p.song && <SongLine song={p.song} />}
+        {p.caption && <div className="fr-caption" style={{ marginTop: 10 }}><b>@{p.username}</b> {p.caption}</div>}
+      </> : <>
       {p.caption && <div className="fr-caption">{p.caption}</div>}
       <div className="fr-w">
         <div className="fr-w-name">{w.name}</div>
@@ -294,6 +298,7 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
         ))}
         {(w.exercises || []).length > 4 && <div className="tiny muted" style={{ marginTop: 4 }}>+{w.exercises.length - 4} more</div>}
       </div>
+      </>}
       <div className="fr-actions">
         <button className={"fr-act" + (liked ? " on" : "")} onClick={toggleLike} aria-pressed={liked} aria-label={liked ? "Unlike" : "Like"}><Icon n="heart" s={22} />{likes.length > 0 && <span className="num">{likes.length}</span>}</button>
         <button className="fr-act" onClick={() => setOpen(!open)} aria-label="Comments"><Icon n="msg" s={21} />{comments.length > 0 && <span className="num">{comments.length}</span>}</button>
@@ -314,32 +319,47 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
   );
 }
 
-function ComposeSheet({ api, me, state, wid, friendsCount, toast, onPosted, onClose }) {
-  const recent = useMemo(() => [...state.workouts].sort((a, b) => b.startedAt - a.startedAt).slice(0, 12), [state.workouts]);
-  const [pick, setPick] = useState(wid || recent[0]?.id);
-  const [caption, setCaption] = useState(""), [busy, setBusy] = useState(false);
-  const w = state.workouts.find((x) => x.id === pick);
-  const posted = state.posted || {};
-  const post = async () => {
-    if (!w || busy) return; setBusy(true);
-    try { const pid = await api.createPost(me, postSummary(state, w), caption.trim()); onPosted(w.id, pid); } catch (e) { toast({ text: e.message }); setBusy(false); }
-  };
+const imgCache = new Map();
+function PostImage({ api, pid, ratio, alt }) {
+  const [src, setSrc] = useState(imgCache.get(pid) || null), [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (src) return; let gone = false;
+    api.getPostImage(pid).then((d) => { if (d) imgCache.set(pid, d); if (!gone) d ? setSrc(d) : setFailed(true); }).catch(() => !gone && setFailed(true));
+    return () => { gone = true; };
+  }, [pid]);
   return (
-    <Sheet title="Post a workout" onClose={onClose} action={{ label: busy ? "…" : "Post", onClick: post, disabled: !w || busy }}>
-      {!wid && (
-        <div className="stack" style={{ marginBottom: 14 }}>
-          {recent.map((x) => (
-            <button key={x.id} className={"fr-pick" + (pick === x.id ? " on" : "")} onClick={() => setPick(x.id)}>
-              <span style={{ flex: 1, textAlign: "left" }}><b>{x.name}</b><span className="tiny muted"> · {new Date(x.startedAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span></span>
-              {posted[x.id] && <span className="tiny muted">Posted</span>}
-              {pick === x.id && <Icon n="check" s={16} />}
-            </button>
-          ))}
-        </div>
-      )}
-      {w && <div className="tiny muted" style={{ marginBottom: 8 }}>{w.name} · {workoutStats(w).duration} min · {workoutStats(w).sets} sets{posted[w.id] ? " · already posted once" : ""}</div>}
-      <textarea className="input" rows={3} maxLength={280} placeholder="Say something about it (optional)" value={caption} onChange={(e) => setCaption(e.target.value)} />
-      <div className="tiny muted" style={{ marginTop: 8 }}>{friendsCount ? `Visible to you and your ${friendsCount} friend${friendsCount > 1 ? "s" : ""}.` : "You have no friends added yet, so only you will see this until you add some. Friends added later won't see older posts."}</div>
+    <div className="fr-img" style={{ aspectRatio: ratio }}>
+      {src ? <img src={src} alt={alt} /> : failed ? <span className="tiny muted">Image unavailable</span> : <div className="spinner" />}
+    </div>
+  );
+}
+function SongLine({ song }) {
+  const playing = songPlayer.use(), on = playing === song.preview;
+  return (
+    <div className="song-row fr-song">
+      {song.art && <img src={song.art} alt="" />}
+      <div className="song-t"><b>{song.title}</b><span>{song.artist}</span></div>
+      {song.preview && <button className="song-play" onClick={() => songPlayer.toggle(song.preview)} aria-label={on ? "Pause preview" : "Play preview"}><Icon n={on ? "pause" : "play"} s={16} /></button>}
+      {song.url && <a className="btn subtle sm" href={song.url} target="_blank" rel="noopener noreferrer" aria-label="Open in Apple Music"><Icon n="music" s={16} /></a>}
+    </div>
+  );
+}
+
+function ComposeSheet({ state, onPick, onClose }) {
+  const recent = useMemo(() => [...state.workouts].sort((a, b) => b.startedAt - a.startedAt).slice(0, 12), [state.workouts]);
+  const posted = state.posted || {};
+  return (
+    <Sheet title="Post a workout" onClose={onClose}>
+      <div className="small muted" style={{ marginBottom: 10 }}>Pick a workout to make its image.</div>
+      <div className="stack">
+        {recent.map((x) => (
+          <button key={x.id} className="fr-pick" onClick={() => onPick(x.id)}>
+            <span style={{ flex: 1, textAlign: "left" }}><b>{x.name}</b><span className="tiny muted"> · {new Date(x.startedAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span></span>
+            {posted[x.id] && <span className="tiny muted">Posted</span>}
+            <Icon n="right" s={16} />
+          </button>
+        ))}
+      </div>
     </Sheet>
   );
 }
