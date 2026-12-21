@@ -683,6 +683,19 @@ const player = (() => { let a = null, cur = null, subs = new Set(); const emit =
   }; })();
 export const songPlayer = player;
 
+// Apple's search doesn't allow reading results across websites with fetch, so load it as a script (JSONP), which it supports.
+let jsonpN = 0;
+function itunesSearch(term) {
+  return new Promise((resolve, reject) => {
+    const cb = `__fdSongs${++jsonpN}`, s = document.createElement("script");
+    const done = () => { clearTimeout(t); delete window[cb]; s.remove(); };
+    const t = setTimeout(() => { done(); reject(new Error("timeout")); }, 9000);
+    window[cb] = (j) => { done(); resolve(j); };
+    s.onerror = () => { done(); reject(new Error("network")); };
+    s.src = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=12&country=${region()}&callback=${cb}`;
+    document.head.appendChild(s);
+  });
+}
 const region = () => { const m = (navigator.language || "").match(/-([A-Z]{2})$/i); return m ? m[1].toUpperCase() : "US"; };
 export function SongPicker({ song, onChange }) {
   const [q, setQ] = useState(""), [res, setRes] = useState([]), [state, setState] = useState("idle");
@@ -693,8 +706,7 @@ export function SongPicker({ song, onChange }) {
     setState("loading");
     const h = setTimeout(async () => {
       try {
-        const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(t)}&media=music&entity=song&limit=12&country=${region()}`);
-        const j = await r.json();
+        const j = await itunesSearch(t);
         setRes((j.results || []).filter((x) => x.previewUrl).map((x) => ({ title: x.trackName, artist: x.artistName, art: (x.artworkUrl100 || "").replace("100x100", "200x200"), preview: x.previewUrl, url: x.trackViewUrl })));
         setState("done");
       } catch (e) { setState("error"); }
