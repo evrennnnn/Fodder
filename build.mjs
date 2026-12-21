@@ -18,7 +18,7 @@ const html = `<!DOCTYPE html>
 <meta name="theme-color" content="#09090D">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Fodder">
 <meta name="description" content="Fodder: fitness tracker with a collectible player card. Earn your rating.">
 <link rel="apple-touch-icon" href="icon-180.png">
