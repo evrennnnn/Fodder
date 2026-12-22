@@ -16,7 +16,7 @@ service cloud.firestore {
         && getAfter(/databases/$(db)/documents/usernames/$(request.resource.data.usernameLower)).data.uid == uid;
       // only the rating can change, never the username
       allow update: if signedIn() && me() == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ovr', 'tier']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ovr', 'tier', 'card']);
 
       // Friend list. Written in pairs when a request is accepted; either side can unfriend.
       match /friends/{fid} {

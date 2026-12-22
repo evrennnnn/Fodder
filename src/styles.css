@@ -453,3 +453,47 @@ button.setno { height: 42px; }
 .scanned-tot div { display: flex; flex-direction: column; align-items: center; }
 .scanned-tot b { font-family: var(--fn); font-weight: 500; font-size: 20px; }
 .scanned-tot span { font-size: 11px; color: var(--tx2); }
+
+/* friend profile (spotlight) */
+.fr-who { background: none; padding: 0; color: inherit; text-align: left; font: inherit; }
+.fr-name.fr-who { display: block; max-width: 100%; }
+.fr-row-open { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.prof { position: relative; margin: calc(-1 * (env(safe-area-inset-top) + 16px)) -16px 0; padding-top: env(safe-area-inset-top); }
+.prof-glow { position: absolute; left: 0; right: 0; top: 0; height: 560px; pointer-events: none;
+  background: radial-gradient(60% 50% at 50% 36%, rgba(155,114,255,.42), transparent 70%), radial-gradient(42% 10% at 50% 78%, rgba(155,114,255,.26), transparent 70%); }
+.prof-top { position: relative; padding: 12px 16px 0; }
+.prof-back { width: 40px; height: 40px; border-radius: 50%; background: rgba(21,19,28,.85); border: 1px solid var(--line); color: var(--tx); display: flex; align-items: center; justify-content: center; }
+.prof-hero { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0 20px; }
+.prof-card { min-height: 300px; display: flex; align-items: center; justify-content: center; -webkit-box-reflect: below 6px linear-gradient(transparent 72%, rgba(255,255,255,.16)); }
+.prof-name { font-size: 26px; font-weight: 700; letter-spacing: -.01em; margin-top: 44px; }
+.prof-arch { font-size: 12.5px; font-weight: 600; letter-spacing: .16em; color: var(--p2); margin-top: 4px; }
+.prof-stats { display: flex; gap: 28px; margin-top: 18px; }
+.prof-stats div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.prof-stats b { font-family: var(--fn); font-weight: 500; font-size: 20px; }
+.prof-stats span { font-size: 11px; color: var(--tx2); }
+.prof-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 18px; }
+.prof-btns .btn { height: 44px; gap: 6px; }
+.prof-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-top: 20px; }
+.prof-thumb { position: relative; aspect-ratio: 4 / 5; overflow: hidden; background: var(--card); padding: 0; }
+.prof-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prof-thumb-ph { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: 8px; text-align: left; background: linear-gradient(160deg, #1E1438, #0F0B1C 60%); }
+.prof-thumb-ph b { font-family: var(--fn); font-weight: 600; font-size: 17px; color: #E9E1FF; }
+.prof-thumb-ph span { font-size: 9px; font-weight: 600; letter-spacing: .16em; color: var(--p2); margin-top: 2px; }
+.prof-thumb-music { position: absolute; top: 6px; right: 6px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+.prof-post { margin: 0 -16px; }
+.prof-post > .btn { margin-left: 16px; gap: 4px; }
+.cmp-cards { display: flex; align-items: center; justify-content: center; gap: 12px; text-align: center; margin-bottom: 16px; }
+.cmp-cards > div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cmp-vs { font-size: 12px; font-weight: 700; letter-spacing: .24em; color: var(--tx3); }
+.cmp-rows { display: flex; flex-direction: column; gap: 9px; }
+.cmp-row { display: grid; grid-template-columns: 32px 1fr 38px 1fr 32px; align-items: center; gap: 8px; font-size: 13px; }
+.cmp-row.ovr { padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.cmp-row b { font-family: var(--fn); font-weight: 500; color: var(--tx3); }
+.cmp-row b:last-child { text-align: right; }
+.cmp-row b.win { color: var(--tx); }
+.cmp-row span { text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .1em; color: var(--tx2); }
+.cmp-bar { height: 7px; border-radius: 4px; background: #1D1A26; display: flex; overflow: hidden; }
+.cmp-bar.l { justify-content: flex-end; }
+.cmp-bar i { display: block; height: 100%; border-radius: 4px; background: #3A3350; }
+.cmp-bar i.win { background: linear-gradient(90deg, #5B36C9, #C4A8FF); }
+.cmp-bar.l i.win { background: linear-gradient(270deg, #5B36C9, #C4A8FF); }

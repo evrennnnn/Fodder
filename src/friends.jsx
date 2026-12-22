@@ -1,7 +1,7 @@
 // Friends: post workouts, like and comment on friends' posts. Talks to Firebase through friends-sdk.js.
 import { FIREBASE_CONFIG } from "./friends-config.js";
-import { workoutStats, computePRs, completedSets, e1rm, toDisp, tierOf } from "./engine.js";
-import { Icon, Sheet, SidePanel } from "./ui.jsx";
+import { workoutStats, computePRs, completedSets, e1rm, toDisp, tierOf, ATTRS, weekStart, weeklyTargetStreak } from "./engine.js";
+import { Icon, Sheet, SidePanel, PlayerCard } from "./ui.jsx";
 
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
@@ -87,13 +87,6 @@ export function FriendsTab({ state, r, actions, toast, postWid, clearPostWid }) 
   const [viaForm, setViaForm] = useState(false);
   useEffect(() => { if (auth && !auth.user) setViaForm(true); }, [auth?.user?.uid, auth === undefined]);
 
-  // keep your card rating on your profile up to date
-  const me = auth?.profile;
-  useEffect(() => {
-    if (!api || !me || !r) return;
-    const tier = tierOf(r.ovr).k;
-    if (me.ovr !== r.ovr || me.tier !== tier) api.updateCard({ ovr: r.ovr, tier }).then(() => acct.setProfile({ ...me, ovr: r.ovr, tier })).catch(() => {});
-  }, [api, me?.uid, r?.ovr]);
 
   let body;
   if (!configured) body = <NotSetUp />;
@@ -101,7 +94,7 @@ export function FriendsTab({ state, r, actions, toast, postWid, clearPostWid }) 
   else if (!api || auth === undefined) body = <div className="fr-loading"><div className="spinner" />Loading Friends…</div>;
   else if (!auth.user || (!auth.profile && viaForm)) body = <><div className="h1" style={{ marginBottom: 6 }}>Friends</div><div className="muted" style={{ marginBottom: 18 }}>Post your workouts and hype up your friends' sessions. Only friends you accept can see your posts. Your account also backs up all your Fodder data.</div><AccountForm api={api} r={r} onSignedIn={({ profile }) => { if (profile) acct.setProfile(profile); setViaForm(false); }} /></>;
   else if (!auth.profile) body = <UsernameScreen api={api} r={r} onDone={acct.setProfile} />;
-  else body = <Feed api={api} me={auth.profile} state={state} actions={actions} toast={toast} postWid={postWid} clearPostWid={clearPostWid} />;
+  else body = <Feed api={api} me={auth.profile} r={r} setMe={acct.setProfile} state={state} actions={actions} toast={toast} postWid={postWid} clearPostWid={clearPostWid} />;
 
   return <div className="fr">{body}</div>;
 }
@@ -186,7 +179,8 @@ function UsernameScreen({ api, r, onDone }) {
 }
 
 // ------------------------------------------------------------------ feed
-function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
+function Feed({ api, me, r, setMe, state, actions, toast, postWid, clearPostWid }) {
+  const [viewUid, setViewUid] = useState(null); // whose profile is open
   const feedRef = useRef(null);
   useEffect(() => { const sc = feedRef.current?.closest(".scroll"); const off = sc ? feedAudio.attach(sc) : () => {}; return () => { off(); feedAudio.stop(); }; }, []);
   const [posts, setPosts] = useState(null), [feedErr, setFeedErr] = useState(null);
@@ -199,10 +193,27 @@ function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
   useEffect(() => api.onRequests(setReqs), [api, me.uid]);
   useEffect(() => api.onFriends(setFriends), [api, me.uid]);
 
+  // keep the card friends see on your profile up to date (rating, attributes, streaks)
+  useEffect(() => {
+    if (!r || friends === null) return;
+    const tier = tierOf(r.ovr).k;
+    const ws = weekStart(new Date()).getTime();
+    const card = {
+      arch: r.archetype || "Prospect",
+      attrs: Object.fromEntries(ATTRS.map((a) => [a.k, r.attrs?.[a.k]?.v ?? null])),
+      week: state.workouts.filter((w) => w.startedAt >= ws).length, target: state.profile.daysPerWeek || 3,
+      streak: weeklyTargetStreak(state), workouts: state.workouts.length, friends: friends.length,
+    };
+    if (me.ovr === r.ovr && me.tier === tier && JSON.stringify(me.card || {}) === JSON.stringify(card)) return;
+    const t = setTimeout(() => api.updateCard({ ovr: r.ovr, tier, card }).then(() => setMe({ ...me, ovr: r.ovr, tier, card })).catch(() => {}), 2500);
+    return () => clearTimeout(t);
+  }, [r?.ovr, friends?.length, state.workouts.length, JSON.stringify(r?.attrs ? ATTRS.map((a) => r.attrs[a.k]?.v) : [])]);
+
   const posted = state.posted || {};
   const latest = [...state.workouts].sort((a, b) => b.startedAt - a.startedAt)[0];
   const showPrompt = latest && !posted[latest.id] && Date.now() - latest.startedAt < 3 * 864e5;
 
+  if (viewUid) return <Profile api={api} me={me} uid={viewUid} r={r} state={state} friends={friends || []} reqs={reqs} toast={toast} onBack={() => setViewUid(null)} />;
   return (
     <>
       <div className="between" style={{ marginBottom: 14 }} ref={feedRef}>
@@ -241,17 +252,17 @@ function Feed({ api, me, state, actions, toast, postWid, clearPostWid }) {
       {feedErr && <div className="card small bad" style={{ marginBottom: 12 }}>{feedErr}</div>}
       {posts === null ? <div className="fr-loading"><div className="spinner" /></div>
         : posts.length === 0 ? (friends?.length ? <div className="muted small" style={{ textAlign: "center", padding: "30px 0" }}>No posts yet. Finish a workout and post it to get things going.</div> : null)
-        : posts.map((p) => <PostCard key={p.id} p={p} me={me} api={api} units={state.profile.units} toast={toast} onDeleted={() => actions.unmarkPosted(p.workout?.wid)} />)}
+        : posts.map((p) => <PostCard key={p.id} p={p} me={me} api={api} units={state.profile.units} toast={toast} onProfile={setViewUid} onDeleted={() => actions.unmarkPosted(p.workout?.wid)} />)}
 
       {!showPrompt && state.workouts.length > 0 && <button className="btn ghost block" style={{ marginTop: 6 }} onClick={() => setCompose("pick")}><Icon n="plus" s={16} /> Post a workout</button>}
 
-      {people && <PeopleSheet api={api} me={me} reqs={reqs} friends={friends || []} toast={toast} onClose={() => setPeople(false)} />}
+      {people && <PeopleSheet onProfile={(id) => { setPeople(false); setViewUid(id); }} api={api} me={me} reqs={reqs} friends={friends || []} toast={toast} onClose={() => setPeople(false)} />}
       {compose && <ComposeSheet state={state} onPick={(id) => { setCompose(null); actions.postWorkout(id); }} onClose={() => setCompose(null)} />}
     </>
   );
 }
 
-function PostCard({ p, me, api, units, toast, onDeleted }) {
+function PostCard({ p, me, api, units, toast, onDeleted, onProfile }) {
   const ref = useRef(null);
   const fa = feedAudio.use();
   const hasSong = !!p.song?.preview;
@@ -276,9 +287,9 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
   return (
     <article className="fr-post" ref={ref} data-pid={p.id}>
       <header className="fr-post-h">
-        <Avatar name={p.username} tier={p.tier} />
+        <button className="fr-who" onClick={() => onProfile?.(p.uid)} aria-label={`Open @${p.username}'s profile`}><Avatar name={p.username} tier={p.tier} /></button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="fr-name">@{p.username} <TierTag ovr={p.ovr} tier={p.tier} /></div>
+          <button className="fr-name fr-who" onClick={() => onProfile?.(p.uid)}>@{p.username} <TierTag ovr={p.ovr} tier={p.tier} /></button>
           <div className="tiny muted">{ago(p.createdAt)} · {new Date(w.startedAt || p.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
           {p.song && <SongLine song={p.song} playing={playingHere} />}
         </div>
@@ -321,7 +332,7 @@ function PostCard({ p, me, api, units, toast, onDeleted }) {
       {comments.length > 2 && !open && <button className="link tiny" onClick={() => setOpen(true)}>View all {comments.length} comments</button>}
       {shown.map((c) => (
         <div key={c.id} className="fr-c">
-          <b>@{c.username}</b> {c.text}
+          <button className="fr-who" onClick={() => onProfile?.(c.uid)}><b>@{c.username}</b></button> {c.text}
           {(c.uid === me.uid || mine) && <button className="fr-c-x" onClick={() => api.deleteComment(p.id, c.id).catch((e) => toast({ text: e.message }))} aria-label="Delete comment"><Icon n="x" s={13} /></button>}
         </div>
       ))}
@@ -408,7 +419,7 @@ function ComposeSheet({ state, onPick, onClose }) {
   );
 }
 
-function PeopleSheet({ api, me, reqs, friends, toast, onClose }) {
+function PeopleSheet({ api, me, reqs, friends, toast, onClose, onProfile }) {
   const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
   const add = async (e) => {
     e.preventDefault(); const name = q.trim().replace(/^@/, ""); if (!name || busy) return; setBusy(true); setMsg(null);
@@ -425,8 +436,8 @@ function PeopleSheet({ api, me, reqs, friends, toast, onClose }) {
   return (
     <SidePanel title="Friends" onClose={onClose}>
       <div className="fr-me">
-        <Avatar name={me.username} tier={me.tier} size={44} />
-        <b style={{ flex: 1, minWidth: 0, fontSize: 17 }}>@{me.username}</b>
+        <button className="fr-who" onClick={() => onProfile(me.uid)} aria-label="Your profile"><Avatar name={me.username} tier={me.tier} size={44} /></button>
+        <button className="fr-who" style={{ flex: 1, minWidth: 0, fontSize: 17, fontWeight: 700, textAlign: "left" }} onClick={() => onProfile(me.uid)}>@{me.username}</button>
         <button className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(me.username).then(() => toast({ text: "Username copied." })).catch(() => {})}>Copy</button>
       </div>
       <form className="fr-add" onSubmit={add}>
@@ -437,7 +448,7 @@ function PeopleSheet({ api, me, reqs, friends, toast, onClose }) {
 
       {reqs.incoming.length > 0 && <div className="eyebrow fr-sec">Requests</div>}
       {reqs.incoming.map((x) => (
-        <div key={x.id} className="fr-row"><Avatar name={x.fromName} size={34} /><b style={{ flex: 1 }}>@{x.fromName}</b>
+        <div key={x.id} className="fr-row"><button className="fr-who fr-row-open" onClick={() => onProfile(x.from)}><Avatar name={x.fromName} size={34} /><b style={{ flex: 1, textAlign: "left" }}>@{x.fromName}</b></button>
           <button className="btn primary sm" onClick={() => api.accept(x).catch((e) => toast({ text: e.message }))}>Accept</button>
           <button className="btn ghost sm" onClick={() => api.decline(x).catch(() => {})}>Decline</button></div>
       ))}
@@ -449,10 +460,102 @@ function PeopleSheet({ api, me, reqs, friends, toast, onClose }) {
       <div className="eyebrow fr-sec">Your friends{friends.length ? ` · ${friends.length}` : ""}</div>
       {friends.length === 0 && <div className="small muted">None yet. Share your username: <b>@{me.username}</b></div>}
       {friends.map((f) => (
-        <div key={f.uid} className="fr-row"><Avatar name={f.username} tier={f.tier} size={34} /><span style={{ flex: 1 }}><b>@{f.username}</b> <TierTag ovr={f.ovr} tier={f.tier} /></span>
+        <div key={f.uid} className="fr-row"><button className="fr-who fr-row-open" onClick={() => onProfile(f.uid)}><Avatar name={f.username} tier={f.tier} size={34} /><span style={{ flex: 1, textAlign: "left" }}><b>@{f.username}</b> <TierTag ovr={f.ovr} tier={f.tier} /></span></button>
           <button className="btn subtle sm" onClick={() => { if (confirm(`Remove @${f.username} as a friend?`)) api.removeFriend(f.uid).catch((e) => toast({ text: e.message })); }}>Remove</button></div>
       ))}
       <button className="btn ghost block" style={{ marginTop: 22 }} onClick={() => api.signOut()}><Icon n="logout" s={16} /> Sign out of Friends</button>
     </SidePanel>
+  );
+}
+
+// ------------------------------------------------------------------ profile (A1 · spotlight)
+const cardR = (u) => ({ ovr: u?.ovr ?? 0, archetype: u?.card?.arch || "Prospect", attrs: Object.fromEntries(ATTRS.map((a) => [a.k, { v: u?.card?.attrs?.[a.k] ?? "–" }])) });
+
+function Profile({ api, me, uid, r, state, friends, reqs, toast, onBack }) {
+  const mine = uid === me.uid;
+  const [u, setU] = useState(mine ? me : friends.find((f) => f.uid === uid) || null);
+  const [posts, setPosts] = useState(null);
+  const [open, setOpen] = useState(null), [compare, setCompare] = useState(false), [busy, setBusy] = useState(false);
+  useEffect(() => { api.getUser(uid).then((x) => x && setU(x)).catch(() => {}); }, [uid]);
+  useEffect(() => api.onUserPosts(uid, setPosts), [uid]);
+  useEffect(() => { document.querySelector(".scroll")?.scrollTo(0, 0); }, [uid]);
+  const isFriend = friends.some((f) => f.uid === uid);
+  const sent = reqs.outgoing.some((x) => x.to === uid), incoming = reqs.incoming.find((x) => x.from === uid);
+  const c = u?.card || {};
+  const tier = tierOf(u?.ovr ?? 0);
+  const joined = u?.createdAt?.toMillis ? new Date(u.createdAt.toMillis()) : null;
+  const act = async (fn, ok) => { if (busy) return; setBusy(true); try { await fn(); ok && toast({ text: ok }); } catch (e) { toast({ text: e.message }); } setBusy(false); };
+  if (open) return <div className="prof-post"><button className="btn subtle sm" onClick={() => setOpen(null)} style={{ marginBottom: 10 }}><Icon n="left" s={18} /> Back</button><PostCard p={open} me={me} api={api} units={state.profile.units} toast={toast} onProfile={() => setOpen(null)} onDeleted={() => setOpen(null)} /></div>;
+  return (
+    <div className="prof">
+      <div className="prof-glow" aria-hidden="true" />
+      <div className="between prof-top">
+        <button className="prof-back" onClick={onBack} aria-label="Back"><Icon n="left" s={20} /></button>
+      </div>
+      <div className="prof-hero">
+        <div className="prof-card">{u ? <PlayerCard r={cardR(u)} profile={{ name: u.username }} width={214} /> : <div className="spinner" />}</div>
+        <div className="prof-name">@{u?.username || "…"}</div>
+        <div className="prof-arch">{(c.arch || "Prospect").toUpperCase()} · {tier.name.toUpperCase()}</div>
+        <div className="prof-stats">
+          <div><b className="num">{posts ? posts.length : "–"}</b><span>posts</span></div>
+          <div><b className="num">{c.friends ?? "–"}</b><span>friends</span></div>
+          <div><b className="num">{c.week != null ? `${c.week}/${c.target}` : "–"}</b><span>this week</span></div>
+          <div><b className="num">{c.streak ?? "–"}</b><span>wk streak</span></div>
+        </div>
+        {!mine && <div className="prof-btns">
+          {isFriend ? <button className="btn ghost" disabled={busy} onClick={() => confirm(`Remove @${u?.username} as a friend?`) && act(() => api.removeFriend(uid), `Removed @${u?.username}.`)}><Icon n="check" s={16} /> Friends</button>
+            : incoming ? <button className="btn ghost" disabled={busy} onClick={() => act(() => api.accept(incoming), `You and @${u?.username} are friends.`)}>Accept request</button>
+            : sent ? <button className="btn ghost" disabled>Requested</button>
+            : <button className="btn ghost" disabled={busy || !u} onClick={() => act(() => api.sendRequest(u, me), `Request sent to @${u?.username}.`)}><Icon n="adduser" s={16} /> Add friend</button>}
+          <button className="btn primary" disabled={!u || !r} onClick={() => setCompare(true)}>Compare cards</button>
+        </div>}
+        {mine && <div className="tiny muted" style={{ marginTop: 12 }}>This is how friends see your profile{joined ? ` · joined ${joined.toLocaleDateString(undefined, { month: "short", year: "numeric" })}` : ""}.</div>}
+      </div>
+      {posts === null ? <div className="fr-loading"><div className="spinner" /></div>
+        : posts.length === 0 ? <div className="muted small" style={{ textAlign: "center", padding: "26px 0" }}>{mine || isFriend ? "No posts yet." : "Become friends to see their posts."}</div>
+        : <div className="prof-grid">{posts.map((p) => <PostThumb key={p.id} p={p} api={api} units={state.profile.units} onClick={() => setOpen(p)} />)}</div>}
+      {compare && <CompareSheet me={me} r={r} u={u} onClose={() => setCompare(false)} />}
+    </div>
+  );
+}
+
+function PostThumb({ p, api, units, onClick }) {
+  const [src, setSrc] = useState(imgCache.get(p.id) || null);
+  useEffect(() => { if (!p.hasImage || src) return; let gone = false; api.getPostImage(p.id).then((d) => { if (d) { imgCache.set(p.id, d); !gone && setSrc(d); } }).catch(() => {}); return () => { gone = true; }; }, [p.id]);
+  const w = p.workout || {};
+  return (
+    <button className="prof-thumb" onClick={onClick} aria-label={`${w.name || "Workout"} post`}>
+      {src ? <img src={src} alt="" /> : <div className="prof-thumb-ph"><b className="num">{Math.round(toDisp(w.volumeKg || 0, units)).toLocaleString()}</b><span>{(w.name || "Workout").toUpperCase()}</span></div>}
+      {p.song && <span className="prof-thumb-music"><Icon n="music" s={13} /></span>}
+    </button>
+  );
+}
+
+function CompareSheet({ me, r, u, onClose }) {
+  const them = u?.card?.attrs || {};
+  return (
+    <Sheet title="Compare cards" onClose={onClose}>
+      <div className="cmp-cards">
+        <div><PlayerCard r={r} profile={{ name: me.username }} width={128} frame={false} /><div className="tiny muted">You</div></div>
+        <div className="cmp-vs">VS</div>
+        <div><PlayerCard r={cardR(u)} profile={{ name: u.username }} width={128} frame={false} /><div className="tiny muted">@{u.username}</div></div>
+      </div>
+      <div className="cmp-rows">
+        {[["OVR", r?.ovr, u?.ovr], ...ATTRS.map((a) => [a.ab, r?.attrs?.[a.k]?.v, them[a.k]])].map(([k, a, b]) => {
+          const an = typeof a === "number" ? a : null, bn = typeof b === "number" ? b : null;
+          const aw = an != null && (bn == null || an > bn), bw = bn != null && (an == null || bn > an);
+          return (
+            <div key={k} className={"cmp-row" + (k === "OVR" ? " ovr" : "")}>
+              <b className={"num" + (aw ? " win" : "")}>{an ?? "–"}</b>
+              <div className="cmp-bar l"><i style={{ width: `${an ?? 0}%` }} className={aw ? "win" : ""} /></div>
+              <span>{k}</span>
+              <div className="cmp-bar"><i style={{ width: `${bn ?? 0}%` }} className={bw ? "win" : ""} /></div>
+              <b className={"num" + (bw ? " win" : "")}>{bn ?? "–"}</b>
+            </div>
+          );
+        })}
+      </div>
+      <div className="tiny muted" style={{ marginTop: 12 }}>Their numbers update whenever they open Fodder.</div>
+    </Sheet>
   );
 }

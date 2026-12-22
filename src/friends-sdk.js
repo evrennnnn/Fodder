@@ -92,7 +92,14 @@ function create(config) {
       const data = ps.map((x) => x.data()?.d || "").join("");
       return { updatedAt, json: await unpack(enc, data) };
     }),
-    updateCard: wrap(async (card) => { if (uid()) await updateDoc(doc(db, "users", uid()), { ovr: card.ovr, tier: card.tier }); }),
+    // public card on your profile: rating, tier and the details friends see on your profile page
+    updateCard: wrap(async (card) => { if (uid()) await updateDoc(doc(db, "users", uid()), { ovr: card.ovr, tier: card.tier, ...(card.card ? { card: card.card } : {}) }); }),
+    getUser: wrap(async (id) => { const u = await getDoc(doc(db, "users", id)); return u.exists() ? { uid: id, ...u.data() } : null; }),
+    // that person's posts you're allowed to see
+    onUserPosts(id, cb) {
+      return onSnapshot(query(collection(db, "posts"), where("audience", "array-contains", uid()), where("uid", "==", id), limit(90)),
+        (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toMillis?.() ?? Date.now() })).sort((a, b) => b.createdAt - a.createdAt)), () => cb([]));
+    },
 
     // ---- friends
     findUser: wrap(async (name) => {
