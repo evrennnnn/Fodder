@@ -559,3 +559,53 @@ function CompareSheet({ me, r, u, onClose }) {
     </Sheet>
   );
 }
+
+// ------------------------------------------------------------------ your own profile (opened from the photo on Home)
+export function MyProfile({ state, r, onBack, onSettings, onEdit, onRating, onSignIn, toast }) {
+  const acct = useAccount(false);
+  const me = acct.auth?.profile, api = acct.api;
+  const [posts, setPosts] = useState(null), [friendsN, setFriendsN] = useState(null), [open, setOpen] = useState(null);
+  useEffect(() => { if (!api || !me) return; return api.onUserPosts(me.uid, setPosts); }, [api, me?.uid]);
+  useEffect(() => { if (!api || !me) return; return api.onFriends((l) => setFriendsN(l.length)); }, [api, me?.uid]);
+  const ws = weekStart(new Date()).getTime();
+  const week = state.workouts.filter((w) => w.startedAt >= ws).length, target = state.profile.daysPerWeek || 3;
+  const streakW = weeklyTargetStreak(state);
+  const tier = tierOf(r?.ovr ?? 0);
+  const name = me ? `@${me.username}` : state.profile.name;
+  return (
+    <div className="overlay"><div className="scroll">
+      {open ? <div className="prof-post"><button className="btn subtle sm" onClick={() => setOpen(null)} style={{ marginBottom: 10 }}><Icon n="left" s={18} /> Back</button><PostCard p={open} me={me} api={api} units={state.profile.units} toast={toast} onProfile={() => setOpen(null)} onDeleted={() => setOpen(null)} /></div> : (
+      <div className="prof">
+        <div className="prof-glow" aria-hidden="true" />
+        <div className="between prof-top">
+          <button className="prof-back" onClick={onBack} aria-label="Back"><Icon n="left" s={20} /></button>
+          <button className="prof-back" onClick={onSettings} aria-label="Settings"><Icon n="gear" s={20} /></button>
+        </div>
+        <div className="prof-hero">
+          <div className="prof-card">{r ? <PlayerCard r={r} profile={{ name: me?.username || state.profile.name, photo: state.profile.photo }} width={214} onClick={onRating} /> : null}</div>
+          <div className="prof-name">{name}</div>
+          <div className="prof-arch">{(r?.archetype || "Prospect").toUpperCase()} · {tier.name.toUpperCase()}</div>
+          <div className="prof-stats">
+            <div><b className="num">{me ? (posts ? posts.length : "–") : state.workouts.length}</b><span>{me ? "posts" : "workouts"}</span></div>
+            {me && <div><b className="num">{friendsN ?? "–"}</b><span>friends</span></div>}
+            <div><b className="num">{week}/{target}</b><span>this week</span></div>
+            <div><b className="num">{streakW}</b><span>wk streak</span></div>
+          </div>
+          <div className="prof-btns">
+            <button className="btn ghost" onClick={onEdit}><Icon n="edit" s={16} /> Edit profile</button>
+            <button className="btn primary" onClick={onRating}>Rating breakdown</button>
+          </div>
+        </div>
+        {!me ? (
+          <div className="card fr-empty" style={{ margin: "22px 16px 0" }}>
+            <div className="h3">Post your workouts</div>
+            <div className="muted small">Sign in to post workouts, add friends, and back up your data.</div>
+            <button className="btn primary sm" onClick={onSignIn}>Sign in or create account</button>
+          </div>
+        ) : posts === null ? <div className="fr-loading"><div className="spinner" /></div>
+          : posts.length === 0 ? <div className="muted small" style={{ textAlign: "center", padding: "26px 0" }}>No posts yet. Finish a workout and post it.</div>
+          : <div className="prof-grid">{posts.map((p) => <PostThumb key={p.id} p={p} api={api} units={state.profile.units} onClick={() => setOpen(p)} />)}</div>}
+      </div>)}
+    </div></div>
+  );
+}

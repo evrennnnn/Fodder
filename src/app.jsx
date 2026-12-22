@@ -7,7 +7,7 @@ import { Home, CheckinSheet, RateUp, PlayerPage } from "./home.jsx";
 import { Train, Generator, ActiveWorkout, startWorkoutState, convertActive, WorkoutDetail, CardioSheet } from "./train.jsx";
 import { Progress, BodySheet } from "./progress.jsx";
 import { Nutrition } from "./nutrition.jsx";
-import { FriendsTab, accountRemembered, FRIENDS_CONFIGURED } from "./friends.jsx";
+import { FriendsTab, MyProfile, accountRemembered, FRIENDS_CONFIGURED } from "./friends.jsx";
 import { AccountGate, useCloudSync, NewerBackupSheet, AccountSettings, AccountOverlay, skippedAccount } from "./account.jsx";
 import { ShareComposer } from "./share.jsx";
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
@@ -66,7 +66,7 @@ function App() {
 
   const recalc = (d) => { d.estMin = estMinutes(d.exercises); };
   const actions = {
-    openCard: () => setOverlay("card"), openSettings: () => setOverlay("settings"), goNutrition: () => setTab("nutrition"),
+    openCard: () => setOverlay("card"), openSettings: () => setOverlay("settings"), openMe: () => setOverlay("me"), goNutrition: () => setTab("nutrition"),
     openYears: () => { setProgressTab("years"); setTab("progress"); }, progressTab,
     openGenerator: () => setSheet("gen"), openCheckin: () => setSheet("checkin"), openCardio: () => setSheet("cardio"), openBody: () => setSheet("body"),
     startWorkout: (di) => { if (!state.active) update((s) => { s.active = startWorkoutState(s, di); }); setOverlay("workout"); },
@@ -125,7 +125,7 @@ function App() {
       </>
     );
   }
-  if (overlay === "editProfile") return <Onboarding initial={state.profile} onCancel={() => setOverlay("settings")} onDone={(p) => { update((s) => { s.profile = p; }); setOverlay("settings"); setToast({ text: "Profile saved. Targets and rating recalculated." }); }} />;
+  if (overlay === "editProfile") return <Onboarding initial={state.profile} onCancel={() => setOverlay("me")} onDone={(p) => { update((s) => { s.profile = p; }); setOverlay("me"); setToast({ text: "Profile saved. Targets and rating recalculated." }); }} />;
 
   return (
     <div className="app">
@@ -147,10 +147,11 @@ function App() {
         ))}
       </nav>
 
-      {overlay === "card" && <PlayerPage state={state} r={r} lvl={lvl} onBack={() => setOverlay(null)} />}
+      {(overlay === "card" || overlay === "cardMe") && <PlayerPage state={state} r={r} lvl={lvl} onBack={() => setOverlay(overlay === "cardMe" ? "me" : null)} />}
       {overlay === "account" && <AccountOverlay sync={sync} onClose={() => setOverlay("settings")} />}
       {sync.newer && <NewerBackupSheet newer={sync.newer} onPick={sync.resolveNewer} />}
-      {overlay === "settings" && <Settings sync={sync} onSignIn={() => setOverlay("account")} state={state} storable={storable} update={update} onRestore={restore} onReset={() => { setState({ ...emptyState(), updatedAt: Date.now() }); setOverlay(null); }} onBack={() => setOverlay(null)} onEdit={() => setOverlay("editProfile")} toast={setToast} />}
+      {overlay === "me" && <MyProfile state={state} r={r} toast={setToast} onBack={() => setOverlay(null)} onSettings={() => setOverlay("settings")} onEdit={() => setOverlay("editProfile")} onRating={() => setOverlay("cardMe")} onSignIn={() => setOverlay("account")} />}
+      {overlay === "settings" && <Settings sync={sync} onSignIn={() => setOverlay("account")} state={state} storable={storable} update={update} onRestore={restore} onReset={() => { setState({ ...emptyState(), updatedAt: Date.now() }); setOverlay(null); }} onBack={() => setOverlay("me")} onEdit={() => setOverlay("editProfile")} toast={setToast} />}
       {overlay === "workout" && state.active && <ActiveWorkout state={state} actions={actions} />}
       {overlay?.share && <ShareComposer state={state} r={r} wid={overlay.share} fresh={overlay.fresh} toast={setToast} onClose={() => setOverlay(overlay.back || null)}
         onPosted={(wid, pid) => { actions.markPosted(wid, pid); setOverlay(null); setTab("friends"); setToast({ text: "Posted to your friends." }); }} />}

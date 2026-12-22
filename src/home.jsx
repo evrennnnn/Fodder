@@ -39,7 +39,9 @@ export function Home({ state, r, lvl, actions }) {
           <div className="eyebrow">{now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</div>
           <div className="h1">{greet}, {p.name.split(" ")[0]}</div>
         </div>
-        <button className="iconbtn" onClick={actions.openSettings} aria-label="Settings and profile"><Icon n="gear" s={20} /></button>
+        <button className={"me-btn tier-" + (r ? tierOf(r.ovr).k : "bronze")} onClick={actions.openMe} aria-label="Your profile">
+          {p.photo ? <img src={p.photo} alt="" /> : <span>{(p.name || "?")[0].toUpperCase()}</span>}
+        </button>
       </div>
 
       <div className="card accent" style={{ padding: "18px 14px", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>

@@ -497,3 +497,12 @@ button.setno { height: 42px; }
 .cmp-bar i { display: block; height: 100%; border-radius: 4px; background: #3A3350; }
 .cmp-bar i.win { background: linear-gradient(90deg, #5B36C9, #C4A8FF); }
 .cmp-bar.l i.win { background: linear-gradient(270deg, #5B36C9, #C4A8FF); }
+
+/* profile photo button on Home */
+.me-btn { width: 44px; height: 44px; border-radius: 50%; padding: 2px; flex: none; background: conic-gradient(from 210deg, var(--ring, #C4A8FF), #9FE7FF, var(--ring2, #5B36C9), #FFD6F2, var(--ring, #C4A8FF)); }
+.me-btn img, .me-btn span { width: 100%; height: 100%; border-radius: 50%; border: 2px solid var(--bg); object-fit: cover; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #2A1E4D, #140F24); color: var(--tx); font-weight: 700; font-size: 17px; box-sizing: border-box; }
+.me-btn.tier-bronze { --ring: #D49A6A; --ring2: #6B3F25; }
+.me-btn.tier-silver { --ring: #DCDFE8; --ring2: #6E7182; }
+.me-btn.tier-gold { --ring: #EDCB7E; --ring2: #7B5F22; }
+.me-btn.tier-icon { --ring: #FFFFFF; --ring2: #9B72FF; }
+.me-btn:active { transform: scale(.94); }
