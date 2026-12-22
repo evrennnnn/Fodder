@@ -1,5 +1,6 @@
 import { unitPrefs, waterText, waterOut, waterStep, dayKey, addDays, parseDay, dayTotals, FOODS, uid } from "./engine.js";
 import { Icon, Ring, Bar, Sheet, Field, Seg } from "./ui.jsx";
+import { BarcodeScanner, ScannedFood, lookupBarcode } from "./barcode.jsx";
 const { useState } = React;
 
 const SLOTS = [["breakfast", "Breakfast"], ["lunch", "Lunch"], ["dinner", "Dinner"], ["snack", "Snacks"]];
@@ -96,6 +97,15 @@ function FoodSheet({ slot, recent, onSave, onClose }) {
   const [q, setQ] = useState("");
   const [f, setF] = useState({ name: "", kcal: "", p: "", c: "", f: "", servings: "1" });
   const [err, setErr] = useState("");
+  const [scanning, setScanning] = useState(false), [scan, setScan] = useState(null); // scan: { code, loading, prod, error }
+  const onCode = async (code) => {
+    setScanning(false); setScan({ code, loading: true }); setErr("");
+    try {
+      const prod = await lookupBarcode(code);
+      if (!prod) { setScan(null); setF({ name: "", kcal: "", p: "", c: "", f: "", servings: "1" }); setMode("manual"); setErr(`Barcode ${code} isn't in the food database yet. Enter it from the label.`); return; }
+      setScan({ code, prod });
+    } catch (e) { setScan({ code, error: e.message || "Lookup failed. Check your connection." }); }
+  };
   const list = FOODS.filter((x) => x.n.toLowerCase().includes(q.toLowerCase()));
   const pick = (x) => { setF({ name: x.n || x.name, kcal: String(x.kcal), p: String(x.p), c: String(x.c), f: String(x.f), servings: "1" }); setMode("manual"); };
   const save = () => {
@@ -111,8 +121,16 @@ function FoodSheet({ slot, recent, onSave, onClose }) {
     onSave({ id: uid(), slot, name: s !== 1 ? `${f.name.trim()} ×${s}` : f.name.trim(), kcal: vals.kcal * s, p: vals.p * s, c: vals.c * s, f: vals.f * s });
   };
   return (
-    <Sheet title={`Add to ${SLOTS.find((s) => s[0] === slot)[1].toLowerCase()}`} onClose={onClose} action={mode === "manual" ? { label: "Add", onClick: save } : null}>
+    <Sheet title={`Add to ${SLOTS.find((s) => s[0] === slot)[1].toLowerCase()}`} onClose={onClose} action={mode === "manual" && !scan ? { label: "Add", onClick: save } : null}>
       <div className="stack" style={{ gap: 12 }}>
+        {scan ? (
+          scan.loading ? <div className="empty small"><div className="spinner" style={{ margin: "0 auto 10px" }} />Looking up {scan.code}…</div>
+          : scan.error ? <div className="stack" style={{ gap: 10 }}><div className="errtxt">{scan.error}</div><button className="btn ghost" onClick={() => onCode(scan.code)}>Try again</button><button className="btn subtle sm" onClick={() => setScan(null)}>Back</button></div>
+          : <ScannedFood prod={scan.prod} onRescan={() => { setScan(null); setScanning(true); }}
+              onManual={(name) => { setScan(null); setF({ name, kcal: "", p: "", c: "", f: "", servings: "1" }); setMode("manual"); }}
+              onAdd={(x) => onSave({ id: uid(), slot, ...x })} />
+        ) : <>
+        <button className="btn ghost block scan-btn" onClick={() => setScanning(true)}><Icon n="barcode" s={20} /> Scan a barcode</button>
         <Seg value={mode} onChange={(v) => { setMode(v); setErr(""); }} options={[...(recent.length ? [["recent", "Recent"]] : []), ["quick", "Common foods"], ["manual", "Manual"]]} />
         {mode === "recent" && (
           <div className="list" style={{ maxHeight: 360, overflowY: "auto" }}>
@@ -146,7 +164,9 @@ function FoodSheet({ slot, recent, onSave, onClose }) {
             <button type="submit" className="btn primary block">Add food</button>
           </form>
         )}
+        </>}
       </div>
+      {scanning && <BarcodeScanner onCode={onCode} onClose={() => setScanning(false)} />}
     </Sheet>
   );
 }

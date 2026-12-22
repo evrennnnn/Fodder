@@ -8,10 +8,14 @@ const sdk = await build({ entryPoints: ["src/friends-sdk.js"], bundle: true, for
 const sdkText = sdk.outputFiles[0].text;
 writeFileSync("friends-sdk.js", sdkText);
 const sdkV = createHash("sha1").update(sdkText).digest("hex").slice(0, 10);
+// Barcode scanner, also loaded only when used.
+const scan = await build({ entryPoints: ["src/scanner-sdk.js"], bundle: true, format: "iife", minify: true, write: false, target: "es2020", logLevel: "warning", legalComments: "none" });
+writeFileSync("scanner.js", scan.outputFiles[0].text);
+const scanV = createHash("sha1").update(scan.outputFiles[0].text).digest("hex").slice(0, 10);
 const out = await build({
   entryPoints: ["src/app.jsx"], bundle: true, format: "iife", minify: true, write: false, target: "es2020",
   jsxFactory: "React.createElement", jsxFragment: "React.Fragment", logLevel: "warning",
-  define: { __SDK_V__: JSON.stringify(sdkV) },
+  define: { __SDK_V__: JSON.stringify(sdkV), __SCAN_V__: JSON.stringify(scanV) },
 });
 const js = out.outputFiles[0].text.replaceAll("</script", "<\\/script");
 const css = readFileSync("src/styles.css", "utf8");
